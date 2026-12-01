@@ -493,6 +493,40 @@ function PlcTab() {
       .catch(() => setTags([]));
   };
 
+  const seedBridgeTags = async () => {
+    if (!await askConfirm('¿Agregar las variables del PLC puente DB100? Se omiten las que ya existan por nombre.')) return;
+    const bridgeTags = [
+      { name: 'DB100_IB0_IB1', db: 100, offset: 0, type: 'WORD', bit: 0 },
+      { name: 'DB100_IB2_IB3', db: 100, offset: 2, type: 'WORD', bit: 0 },
+      { name: 'DB100_QB0_QB1', db: 100, offset: 4, type: 'WORD', bit: 0 },
+      { name: 'DB100_QB2_QB3', db: 100, offset: 6, type: 'WORD', bit: 0 },
+      { name: 'DB100_IW100', db: 100, offset: 8, type: 'INT', bit: 0 },
+      { name: 'DB100_IW102', db: 100, offset: 10, type: 'INT', bit: 0 },
+      { name: 'DB100_IW104', db: 100, offset: 12, type: 'INT', bit: 0 },
+      { name: 'DB100_IW106', db: 100, offset: 14, type: 'INT', bit: 0 },
+      { name: 'DB100_ESTOP', db: 100, offset: 0, type: 'BOOL', bit: 0 },
+    ];
+    const existing = new Set(tags.map((t: any) => String(t.name)));
+    let added = 0;
+    try {
+      for (const t of bridgeTags) {
+        if (existing.has(t.name)) continue;
+        await invoke('plc_tags_add', {
+          name: t.name,
+          dbNumber: t.db,
+          offset: t.offset,
+          dataType: t.type,
+          bit: t.bit,
+        });
+        added++;
+      }
+      setMsg(added ? `Variables DB100 agregadas: ${added}` : 'Las variables DB100 ya existen');
+      loadTags();
+    } catch (e: any) {
+      setMsg(`Error al agregar variables DB100: ${String(e?.message ?? e)}`);
+    }
+  };
+
   useEffect(() => {
     loadConfig();
     loadTags();
@@ -617,7 +651,10 @@ function PlcTab() {
       <div className="card" style={{ overflow: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <h3 style={{ margin: 0, fontSize: 14 }}>Variables Configuradas (Lectura y Escritura por Renglón)</h3>
-          <button className="btn sm" onClick={loadTags}>Actualizar valores</button>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button className="btn sm" onClick={seedBridgeTags}>Cargar DB100</button>
+            <button className="btn sm" onClick={loadTags}>Actualizar valores</button>
+          </div>
         </div>
 
         {tags.length > 0 && tags.every((t: any) => t.online !== true) && (

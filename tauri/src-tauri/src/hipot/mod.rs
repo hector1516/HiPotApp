@@ -384,7 +384,10 @@ pub fn run_test(
 }
 
 fn ensure_temp_file(cfg: &HipotConfig) -> Result<u32, String> {
-    for n in (1998..=TEMP_FILE).rev() {
+    let mut last_error: Option<String> = None;
+    // Busca un bloque libre cercano al final de la memoria. La versión anterior
+    // solo probaba 1998–2000 y fallaba si esos tres ya estaban ocupados.
+    for n in (1950..=TEMP_FILE).rev() {
         match file_name(cfg, n) {
             Some(name) if name.to_uppercase().contains(TEMP_NAME) => {
                 send_raw(cfg, &format!("FL {}", n))?;
@@ -392,14 +395,20 @@ fn ensure_temp_file(cfg: &HipotConfig) -> Result<u32, String> {
             }
             Some(_) => continue,
             None => {
-                if send_raw(cfg, &format!("FN {},{}", n, TEMP_NAME)).is_ok() {
-                    send_raw(cfg, &format!("FL {}", n))?;
-                    return Ok(n);
+                match send_raw(cfg, &format!("FN {},{}", n, TEMP_NAME)) {
+                    Ok(_) => {
+                        send_raw(cfg, &format!("FL {}", n))?;
+                        return Ok(n);
+                    }
+                    Err(e) => last_error = Some(format!("FN {}: {}", n, e)),
                 }
             }
         }
     }
-    Err("Hipot: no se pudo preparar el archivo temporal HIPOTAPP (revise conexión, memoria y nivel de acceso)".to_string())
+    Err(format!(
+        "Hipot: no se pudo preparar el archivo temporal HIPOTAPP (memoria llena o acceso remoto bloqueado). Último error: {}",
+        last_error.unwrap_or_else(|| "sin respuesta".to_string())
+    ))
 }
 
 fn file_name(cfg: &HipotConfig, n: u32) -> Option<String> {

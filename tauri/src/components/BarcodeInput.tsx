@@ -10,8 +10,8 @@ export function BarcodeInput({ label, placeholder, onScan, autoFocus }: {
   const [flash, setFlash] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
 
-  const submit = () => {
-    const code = v.trim().toUpperCase();
+  const submit = (raw?: string) => {
+    const code = String(raw ?? v).trim().toUpperCase();
     if (!code) return;
     onScan(code);
     setV('');
@@ -45,12 +45,19 @@ export function BarcodeInput({ label, placeholder, onScan, autoFocus }: {
           autoFocus={autoFocus}
           inputMode="text"
           onChange={e => setV(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') submit(); }}
+          onKeyDown={e => {
+            if (e.key === 'Enter' || e.key === 'NumpadEnter' || e.keyCode === 13) {
+              e.preventDefault();
+              submit(e.currentTarget.value);
+            }
+          }}
+          autoComplete="off"
+          spellCheck={false}
           placeholder={placeholder ?? 'Escanee o escriba…'}
           className={`input ${flash ? 'scan-flash' : ''}`}
           style={{ flex: 1, minWidth: 0, textAlign: 'center', textTransform: 'uppercase', letterSpacing: '.06em' }}
         />
-        <button onClick={submit} className="btn primary" style={{ flexShrink: 0 }} disabled={!v.trim()}>OK</button>
+        <button onClick={() => submit()} className="btn primary" style={{ flexShrink: 0 }} disabled={!v.trim()}>OK</button>
       </div>
     </div>
   );
