@@ -1566,9 +1566,25 @@ fn hipot_test(action: String) -> serde_json::Value {
     let cfg = hipot::config_from(&get_config());
     match hipot::test_action(&cfg, &action) {
         Ok(value) => value,
-        Err(e) => serde_json::json!({
-            "response": "", "parsed": {}, "error": e, "action": action
-        }),
+        Err(e) => {
+            // Un Hipot nuevo sin archivo/prueba puede rechazar TD? con NAK.
+            // Si *IDN? responde, el puerto está bien y se reporta IDLE.
+            let upper = action.trim().to_uppercase();
+            if matches!(upper.as_str(), "STATUS" | "TD" | "MEASURE" | "RESULT") {
+                if let Ok(probe) = hipot::test_action(&cfg, "PROBE") {
+                    let mut value = probe;
+                    if let Some(obj) = value.as_object_mut() {
+                        obj.insert("parsed".to_string(), serde_json::json!({ "status": "IDLE" }));
+                        obj.insert("note".to_string(), serde_json::json!("Sin prueba activa"));
+                        obj.insert("action".to_string(), serde_json::json!(action));
+                    }
+                    return value;
+                }
+            }
+            serde_json::json!({
+                "response": "", "parsed": {}, "error": e, "action": action
+            })
+        }
     }
 }
 
