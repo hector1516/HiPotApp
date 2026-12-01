@@ -267,7 +267,7 @@ fn run_electrical_inner(
     let km2 = opts.output_map.q("KM2_120")?;
     let km1 = opts.output_map.q("KM1_220")?;
     plc::write_bridge_outputs(client, &[(km2, use_120), (km1, !use_120)])?;
-    let expected_voltage = if use_120 { 120.0 } else { 220.0 };
+    let expected_voltage = opts.voltage;
     emit_logic(
         app,
         "VOLTAJE",

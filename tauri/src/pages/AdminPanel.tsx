@@ -209,7 +209,7 @@ function UsersTab(){
   );
 }
 
-const VOLTS = [120,208,220,240];
+const VOLTS = [110,120,208,220,240];
 const COMPS = ['FAN','DOOR','FRAME','DRAIN','DEFROST','LIGHT'];
 // Referencia ACW habitual para estos equipos. Es editable y no sustituye
 // la norma aplicable a cada unidad.
@@ -335,6 +335,29 @@ function RecipesTab({adminBatch}:{adminBatch?:string}){
       const r = await invoke<any>('recipes_restore_defaults');
       if (!r?.ok) throw new Error(r?.error || 'Error al restaurar');
       setMsg(`Recetas de fábrica: ${r.inserted ?? 0} nuevas, ${r.updated ?? 0} actualizadas`);
+      load();
+    } catch (e: any) { setMsg(String(e?.message ?? e)); }
+  };
+  const createTest110 = async () => {
+    if (!await askConfirm('¿Crear receta TEST-110 de 110 V, todos los componentes y SIN Hipot?')) return;
+    const components = COMPS.map(name => ({ name, voltage: '110', enabled: true, min: 0.01, max: 50 }));
+    const totals = [{ voltage: '110', min: 0.01, max: 50 }];
+    try {
+      const id = await invoke<number>('create_recipe', {
+        name: 'PRUEBA 110V SIN HIPOT',
+        model: 'TEST-110',
+        type: 'current_consumption',
+        product: 'TEST',
+        voltageLevels: JSON.stringify(['110']),
+        components,
+        totals,
+        modifiedBy: (adminBatch || 'ADMIN').toUpperCase() || 'ADMIN',
+        hipotVoltage: null,
+        hipotCurrentMax: null,
+        hipotTime: 10,
+      });
+      if (id < 0) throw new Error('No se pudo crear TEST-110; puede existir ya.');
+      setMsg('Receta TEST-110 creada: 110 V, sin Hipot, todos los componentes');
       load();
     } catch (e: any) { setMsg(String(e?.message ?? e)); }
   };
@@ -2067,7 +2090,7 @@ function ManualTab() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
           <span style={{ fontSize: 13, color: 'var(--text-2)' }}>Voltaje:</span>
           <select className="input" style={{ maxWidth: 120 }} value={voltage} onChange={e => setVoltage(+e.target.value)}>
-            {[120, 208, 220, 240].map(v => <option key={v} value={v}>{v} V</option>)}
+            {[110, 120, 208, 220, 240].map(v => <option key={v} value={v}>{v} V</option>)}
           </select>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

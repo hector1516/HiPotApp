@@ -1711,7 +1711,13 @@ fn run_test_cycle_blocking(
         Some(execution_id), None, None, None, true, None,
     );
 
-    if config_flag("hipot_enabled") {
+    let mut hipot_skipped = false;
+    let hipot_configured = hipot_voltage > 0.0 && hipot_current > 0.0 && hipot_time > 0.0;
+    if !hipot_configured {
+        hipot_skipped = true;
+        hipot_pass = true;
+        errors.push("Hipot omitido: la receta no tiene voltaje/corriente/tiempo Hipot.".to_string());
+    } else if config_flag("hipot_enabled") {
     match hipot::run_test(&hipot_cfg, hipot_voltage, hipot_current, hipot_time) {
         Ok(v) => {
             hipot_parsed = v
@@ -1903,6 +1909,7 @@ fn run_test_cycle_blocking(
         "voltage": voltage,
         "plc": plc_pass,
         "hipot": hipot_pass,
+        "hipot_skipped": hipot_skipped,
         "final": final_status,
         "values": plc_component_values,
         "plc_results": plc_values,

@@ -259,7 +259,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       <div className="field">
         <label>Voltaje de prueba</label>
         <select className="input" value={voltage} onChange={e => setVoltage(+e.target.value)}>
-          {[120, 208, 220, 240].map(v => <option key={v} value={v}>{v} V</option>)}
+          {[110, 120, 208, 220, 240].map(v => <option key={v} value={v}>{v} V</option>)}
         </select>
       </div>
 
