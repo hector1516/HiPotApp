@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  hipot-status.svg — HiPotApp · estatus del Hypot 3865
+  Canvas 1600 × 900 (16:9), fondo transparente, margen 24.
+  Atributos raíz: data-state, data-conn, data-hv.
+  Campos de texto: data-field. Dato ausente = N/D (valores) o — (secundarios).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" id="hipot-status" viewBox="0 0 1600 900" width="1600" height="900"
+     role="img" aria-labelledby="hipot-title hipot-desc"
+     data-state="unknown" data-conn="offline" data-hv="off">
+  <title id="hipot-title">Estatus del Hipot 3865</title>
+  <desc id="hipot-desc">Probador de rigidez dieléctrica Hypot 3865 horizontal, con pantalla de resumen,
+  indicador de alta tensión en el terminal HV, terminal RETURN, botones TEST y RESET y enlace serial USB.</desc>
+
+  <defs>
+    <linearGradient id="h-chassis" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e2e8ee"/>
+      <stop offset="1" stop-color="#c2cdd8"/>
+    </linearGradient>
+    <linearGradient id="h-front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26374a"/>
+      <stop offset="1" stop-color="#1a2836"/>
+    </linearGradient>
+    <linearGradient id="h-screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#101a24"/>
+      <stop offset="1" stop-color="#0a1017"/>
+    </linearGradient>
+    <linearGradient id="h-metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9d3dc"/>
+      <stop offset="0.5" stop-color="#8f9daa"/>
+      <stop offset="1" stop-color="#6d7b88"/>
+    </linearGradient>
+    <linearGradient id="h-test" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c7a4a"/>
+      <stop offset="1" stop-color="#12543a"/>
+    </linearGradient>
+    <filter id="h-soft" x="-140%" y="-140%" width="380%" height="380%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+
+    <style><![CDATA[
+      #hipot-status{
+        --navy:#1e2a3a;
+        --ink:#16212d; --muted:#5b6b7d;
+        --accent:#b7790f;
+        --screenText:#e8eef4; --screenMuted:#93a3b3;
+        --screenPass:#46c98a; --screenFail:#f0736a; --screenLive:#f0a33a;
+        --conn:#6b7a89; --state:#8b98a5;
+      }
+      #hipot-status text{
+        font-family:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;
+        font-variant-numeric:tabular-nums;
+      }
+      #hipot-status .mono{font-family:"Cascadia Mono","Consolas",ui-monospace,monospace}
+      #hipot-status .caps{letter-spacing:0}
+
+      /* ---------- LED serial ---------- */
+      #serial-led .core{ fill:var(--conn) }
+      #serial-led .halo{ fill:var(--conn); opacity:.12 }
+
+      /* ---------- HV ---------- */
+      #hv-terminal .hv-fill{ fill:#3d1919 }
+      #hv-terminal .hv-glow{ opacity:0 }
+      #hv-lamp .ring{ fill:none; stroke:#5c6874; stroke-width:3 }
+      #hv-lamp .lamp-glow{ fill:#c02a2a; opacity:0 }
+      #hv-lamp .lamp-core{ fill:#3a434e }
+
+      #hipot-status[data-hv="on"] #hv-terminal .hv-fill{ fill:#b02222 }
+      #hipot-status[data-hv="on"] #hv-lamp .lamp-core{ fill:#c02a2a }
+      #hipot-status[data-hv="on"] #hv-lamp .lamp-glow{ opacity:.6 }
+      #hipot-status[data-hv="on"] #hv-terminal .hv-glow{ opacity:.8 }
+      #hipot-status[data-hv="on"][data-state="ramp"] #hv-terminal .hv-glow,
+      #hipot-status[data-hv="on"][data-state="ramp"] #hv-lamp .lamp-glow{
+        animation:hv-pulse 1.8s cubic-bezier(.22,1,.36,1) infinite }
+
+      /* PASS / FAIL / ABORT / IDLE / READY / UNKNOWN: HV apagado aunque el dato esté obsoleto */
+      #hipot-status[data-state="pass"] #hv-terminal .hv-glow,
+      #hipot-status[data-state="pass"] #hv-lamp .lamp-glow,
+      #hipot-status[data-state="fail"] #hv-terminal .hv-glow,
+      #hipot-status[data-state="fail"] #hv-lamp .lamp-glow,
+      #hipot-status[data-state="abort"] #hv-terminal .hv-glow,
+      #hipot-status[data-state="abort"] #hv-lamp .lamp-glow,
+      #hipot-status[data-state="ready"] #hv-terminal .hv-glow,
+      #hipot-status[data-state="ready"] #hv-lamp .lamp-glow,
+      #hipot-status[data-state="idle"] #hv-terminal .hv-glow,
+      #hipot-status[data-state="idle"] #hv-lamp .lamp-glow,
+      #hipot-status[data-state="unknown"] #hv-terminal .hv-glow,
+      #hipot-status[data-state="unknown"] #hv-lamp .lamp-glow{ opacity:0 }
+
+      /* ---------- conexión ---------- */
+      #hipot-status[data-conn="online"]{ --conn:#1e40af }
+      #hipot-status[data-conn="connecting"]{ --conn:#1e40af }
+      #hipot-status[data-conn="connecting"] #serial-led .halo{
+        animation:pulse-soft 1.8s cubic-bezier(.22,1,.36,1) infinite }
+      #hipot-status[data-conn="error"]{ --conn:#991b1b }
+      #hipot-status[data-conn="offline"] #hipot-art{ filter:grayscale(.78); opacity:.9 }
+
+      /* ---------- estados ---------- */
+      #hipot-status[data-state="ready"]{ --state:#1e40af }
+      #hipot-status[data-state="ramp"],
+      #hipot-status[data-state="dwell"],
+      #hipot-status[data-state="delay"]{ --state:#92400e }
+      #hipot-status[data-state="pass"]{ --state:#166534 }
+      #hipot-status[data-state="fail"]{ --state:#991b1b }
+      #hipot-status[data-state="abort"]{ --state:#92400e }
+
+      #screen-state{ fill:var(--screenText) }
+      #hipot-status[data-state="pass"] #screen-state{ fill:var(--screenPass) }
+      #hipot-status[data-state="fail"] #screen-state{ fill:var(--screenFail) }
+      #hipot-status[data-state="ramp"] #screen-state,
+      #hipot-status[data-state="dwell"] #screen-state,
+      #hipot-status[data-state="delay"] #screen-state{ fill:var(--screenLive) }
+      #hipot-status[data-state="abort"] #screen-state{ fill:#e0b356 }
+      #hipot-status[data-state="unknown"] #screen-state,
+      #hipot-status[data-state="unknown"] #screen-voltage{ fill:var(--screenMuted) }
+
+      /* lámpara del TEST: encendida solo mientras el equipo ejecuta prueba */
+      #test-lamp{ opacity:.16 }
+      #hipot-status[data-state="ramp"] #test-lamp,
+      #hipot-status[data-state="dwell"] #test-lamp,
+      #hipot-status[data-state="delay"] #test-lamp{ opacity:.85 }
+
+      /* PASS: destello verde breve, una vez */
+      #pass-flash{ opacity:0; fill:#46c98a }
+      #hipot-status[data-state="pass"] #pass-flash{ animation:pass-bloom 2.4s cubic-bezier(.22,1,.36,1) 1 both }
+      /* FAIL: latido corto cada 1.5 s */
+      #fail-pulse{ opacity:0; fill:none; stroke:#c03030; stroke-width:3 }
+      #hipot-status[data-state="fail"] #fail-pulse{ animation:fail-pulse 1.5s cubic-bezier(.22,1,.36,1) infinite }
+      /* ABORT: marco ámbar fijo */
+      #abort-frame{ opacity:0; stroke:#b7790f; stroke-width:3; fill:none }
+      #hipot-status[data-state="abort"] #abort-frame{ opacity:1 }
+
+      @keyframes pulse-soft{ 0%,100%{opacity:.18} 50%{opacity:1} }
+      @keyframes hv-pulse{ 0%,100%{opacity:.35} 50%{opacity:1} }
+      @keyframes pass-bloom{ 0%{opacity:.5} 40%{opacity:.14} 100%{opacity:0} }
+      @keyframes fail-pulse{
+        0%,100%{opacity:0} 8%{opacity:.9} 22%{opacity:0} 52%{opacity:.5} 70%{opacity:0}
+      }
+
+      @media (prefers-reduced-motion: reduce){
+        #hipot-status *{ animation:none !important; transition:none !important }
+        #pass-flash{ opacity:0 }
+        #fail-pulse{ opacity:.45 }
+        #hipot-status[data-hv="on"] #hv-lamp .lamp-glow{ opacity:.6 }
+        #hipot-status[data-hv="on"] #hv-terminal .hv-glow{ opacity:.8 }
+      }
+    ]]></style>
+  </defs>
+
+  <!-- ============================================================
+       1. CABECERA
+       ============================================================ -->
+  <g id="status-header">
+    <rect x="24" y="28" width="6" height="66" rx="3" fill="#b7790f"/>
+    <text x="46" y="72" font-size="64" font-weight="600" fill="#1e2a3a" data-field="model">Hypot 3865</text>
+    <text x="420" y="72" font-size="56" fill="#5b6b7d">5 kVAC · 6 kVDC · ACW</text>
+
+    <g id="status-connection">
+      <rect x="1076" y="24" width="500" height="80" rx="40" fill="#ffffff" stroke="#d3dde6" stroke-width="2"/>
+      <circle cx="1118" cy="64" r="19" fill="var(--conn)" opacity=".14"/>
+      <circle cx="1118" cy="64" r="11" fill="var(--conn)"/>
+      <text id="chip-connection-text" data-field="connection-text" x="1154" y="82"
+            font-size="56" font-weight="600" fill="#1e2a3a">SIN DATO</text>
+    </g>
+  </g>
+
+  <!-- ============================================================
+       2. EQUIPO
+       ============================================================ -->
+  <g id="hipot-art">
+    <g id="hipot-body">
+      <rect x="24" y="112" width="1120" height="496" rx="12" fill="url(#h-chassis)" stroke="#aab7c3" stroke-width="2"/>
+
+      <!-- tapa superior ventilada -->
+      <path d="M36,112 H1132 A12,12 0 0 1 1144,124 V146 H24 V124 A12,12 0 0 1 36,112 Z" fill="#dde5ec"/>
+      <g fill="#b3c0cb">
+        <rect x="64" y="120" width="10" height="18" rx="5"/>
+        <rect x="88" y="120" width="10" height="18" rx="5"/>
+        <rect x="112" y="120" width="10" height="18" rx="5"/>
+        <rect x="136" y="120" width="10" height="18" rx="5"/>
+        <rect x="160" y="120" width="10" height="18" rx="5"/>
+        <rect x="184" y="120" width="10" height="18" rx="5"/>
+        <rect x="208" y="120" width="10" height="18" rx="5"/>
+        <rect x="232" y="120" width="10" height="18" rx="5"/>
+        <rect x="256" y="120" width="10" height="18" rx="5"/>
+        <rect x="280" y="120" width="10" height="18" rx="5"/>
+        <rect x="304" y="120" width="10" height="18" rx="5"/>
+        <rect x="328" y="120" width="10" height="18" rx="5"/>
+      </g>
+      <rect x="24" y="596" width="1120" height="12" rx="6" fill="#c9d3dc"/>
+
+      <g id="hipot-front">
+        <rect x="32" y="146" width="1104" height="450" rx="8" fill="url(#h-front)" stroke="#101a24" stroke-width="2"/>
+        <rect x="44" y="158" width="1080" height="426" rx="5" fill="none" stroke="#3a4a5c" stroke-width="1.5"/>
+        <g fill="#8f9daa">
+          <circle cx="56" cy="170" r="5"/><circle cx="1112" cy="170" r="5"/>
+          <circle cx="56" cy="572" r="5"/><circle cx="1112" cy="572" r="5"/>
+        </g>
+
+        <!-- pantalla -->
+        <g id="screen">
+          <rect x="64" y="176" width="464" height="304" rx="10" fill="url(#h-screen)" stroke="#0a1017" stroke-width="3"/>
+          <rect x="64" y="176" width="464" height="304" rx="10" fill="none" stroke="#3a4a5c" stroke-opacity=".55"/>
+          <rect id="pass-flash" x="64" y="176" width="464" height="304" rx="10"/>
+          <g id="screen-content">
+            <rect x="84" y="186" width="136" height="52" rx="8" fill="none" stroke="#43566a" stroke-width="2"/>
+            <text id="screen-mode" data-field="screen-mode" x="152" y="224" font-size="56" font-weight="600"
+                  fill="#93a3b3" text-anchor="middle">—</text>
+            <text id="screen-step" data-field="screen-step" x="508" y="224" font-size="56" fill="#93a3b3"
+                  text-anchor="end">PASO —</text>
+
+            <text id="screen-state" data-field="screen-state" x="84" y="316" font-size="84" font-weight="700">N/D</text>
+            <text id="screen-voltage" data-field="screen-voltage" x="84" y="400" font-size="80" font-weight="600"
+                  fill="#e8eef4">N/D</text>
+            <text id="screen-current" data-field="screen-current" x="84" y="464" font-size="56" fill="#93a3b3">N/D</text>
+            <text id="screen-time" data-field="screen-time" x="508" y="464" font-size="56" fill="#93a3b3"
+                  text-anchor="end">N/D</text>
+          </g>
+          <rect id="fail-pulse" x="66" y="178" width="460" height="300" rx="9"/>
+          <rect id="abort-frame" x="66" y="178" width="460" height="300" rx="9"/>
+        </g>
+
+        <!-- etiqueta del producto -->
+        <g id="labels-model">
+          <text x="64" y="540" font-size="64" font-weight="700" fill="#e8eef4" letter-spacing=".01em">Hypot 3865</text>
+          <text x="64" y="584" font-size="56" fill="#93a3b3">5 kVAC · 6 kVDC</text>
+        </g>
+
+        <!-- controles -->
+        <g id="serial-led">
+          <circle class="halo" cx="568" cy="198" r="21"/>
+          <circle class="core" cx="568" cy="198" r="12"/>
+          <text x="598" y="216" font-size="56" fill="#93a3b3" class="caps">COM</text>
+        </g>
+
+        <g id="usb-ports">
+          <rect x="762" y="180" width="86" height="26" rx="4" fill="#0d151d" stroke="#55677a" stroke-width="2"/>
+          <rect x="770" y="188" width="70" height="10" rx="2" fill="#2a3a4b"/>
+          <rect x="872" y="180" width="86" height="26" rx="4" fill="#0d151d" stroke="#55677a" stroke-width="2"/>
+          <rect x="880" y="188" width="70" height="10" rx="2" fill="#2a3a4b"/>
+        </g>
+
+        <g id="power-switch">
+          <rect x="1030" y="172" width="76" height="104" rx="8" fill="#16222f" stroke="#55677a" stroke-width="2"/>
+          <rect x="1042" y="184" width="52" height="44" rx="5" fill="#2b3a4a"/>
+          <text x="1068" y="220" font-size="56" fill="#93a3b3" text-anchor="middle">I</text>
+          <text x="1068" y="272" font-size="56" fill="#93a3b3" text-anchor="middle">O</text>
+        </g>
+
+        <!-- terminales -->
+        <g id="hv-terminal">
+          <circle cx="690" cy="350" r="72" fill="url(#h-metal)" stroke="#5c6874" stroke-width="3"/>
+          <g id="hv-lamp">
+            <circle class="ring" cx="690" cy="350" r="84"/>
+            <circle class="lamp-glow" cx="690" cy="350" r="96" filter="url(#h-soft)"/>
+            <circle class="lamp-core" cx="690" cy="350" r="78" fill="none" stroke-width="6"/>
+          </g>
+          <circle class="hv-glow" cx="690" cy="350" r="92" fill="#c02a2a" filter="url(#h-soft)"/>
+          <circle cx="690" cy="350" r="58" fill="#141b24" stroke="#0a1017" stroke-width="3"/>
+          <circle class="hv-fill" cx="690" cy="350" r="42"/>
+          <circle cx="690" cy="350" r="18" fill="#0a1017"/>
+          <text x="690" y="368" font-size="56" font-weight="700" fill="#ffffff" text-anchor="middle">HV</text>
+        </g>
+
+        <g id="return-terminal">
+          <circle cx="950" cy="350" r="72" fill="url(#h-metal)" stroke="#5c6874" stroke-width="3"/>
+          <circle cx="950" cy="350" r="58" fill="#141b24" stroke="#0a1017" stroke-width="3"/>
+          <circle cx="950" cy="350" r="42" fill="#0f1114"/>
+          <circle cx="950" cy="350" r="18" fill="#000000"/>
+          <text x="950" y="368" font-size="56" font-weight="700" fill="#ffffff" text-anchor="middle">RTN</text>
+        </g>
+
+        <!-- botones -->
+        <g id="test-button">
+          <rect x="576" y="452" width="240" height="116" rx="12" fill="url(#h-test)" stroke="#0d3d29" stroke-width="2"/>
+          <rect id="test-lamp" x="592" y="468" width="208" height="84" rx="8" fill="none" stroke="#7ce0a8" stroke-width="3"/>
+          <text x="696" y="530" font-size="56" font-weight="700" fill="#ffffff" text-anchor="middle">TEST</text>
+        </g>
+        <g id="reset-button">
+          <rect x="846" y="452" width="240" height="116" rx="12" fill="#6f2020" stroke="#3d1010" stroke-width="2"/>
+          <rect x="862" y="468" width="208" height="84" rx="8" fill="none" stroke="#d98a86" stroke-width="3" opacity=".3"/>
+          <text x="966" y="530" font-size="56" font-weight="700" fill="#ffffff" text-anchor="middle">RESET</text>
+        </g>
+      </g>
+    </g>
+
+    <!-- datos del equipo -->
+    <g id="labels-serial">
+      <text id="meta-serial" data-field="serial-fw" x="24" y="672" font-size="56" fill="#46586a" class="mono">SN — · FW —</text>
+      <text id="meta-cal" data-field="calibration" x="24" y="728" font-size="56" fill="#61707f" class="mono">CAL —</text>
+    </g>
+  </g>
+
+  <!-- ============================================================
+       3. CHIPS
+       ============================================================ -->
+  <g id="chips">
+    <g id="chip-connection">
+      <rect x="1180" y="112" width="396" height="116" rx="14" fill="#ffffff" stroke="#d5dee7" stroke-width="2"/>
+      <rect x="1180" y="124" width="5" height="92" rx="2.5" fill="var(--conn)"/>
+      <text x="1204" y="158" font-size="56" fill="#61707f" class="caps">PUERTO</text>
+      <text id="chip-connection-value" data-field="connection-value" x="1204" y="212" font-size="64" font-weight="600" fill="#16212d">—</text>
+      <circle cx="1536" cy="186" r="12" fill="var(--conn)"/>
+    </g>
+
+    <g id="chip-state">
+      <rect x="1180" y="240" width="396" height="116" rx="14" fill="#ffffff" stroke="#d5dee7" stroke-width="2"/>
+      <rect x="1180" y="252" width="5" height="92" rx="2.5" fill="var(--state)"/>
+      <text x="1204" y="286" font-size="56" fill="#61707f" class="caps">ESTADO</text>
+      <text id="chip-state-value" data-field="state" x="1204" y="340" font-size="64" font-weight="600" fill="#16212d">N/D</text>
+      <circle id="chip-state-dot" cx="1536" cy="314" r="12" fill="var(--state)"/>
+    </g>
+
+    <g id="chip-voltage">
+      <rect x="1180" y="368" width="396" height="116" rx="14" fill="#ffffff" stroke="#d5dee7" stroke-width="2"/>
+      <rect x="1180" y="380" width="5" height="92" rx="2.5" fill="#8b98a5"/>
+      <text x="1204" y="414" font-size="56" fill="#61707f" class="caps">VOLTAJE</text>
+      <text id="chip-voltage-value" data-field="voltage" x="1204" y="468" font-size="64" font-weight="600" fill="#16212d">N/D</text>
+    </g>
+
+    <g id="chip-current">
+      <rect x="1180" y="496" width="396" height="116" rx="14" fill="#ffffff" stroke="#d5dee7" stroke-width="2"/>
+      <rect x="1180" y="508" width="5" height="92" rx="2.5" fill="#8b98a5"/>
+      <text x="1204" y="542" font-size="56" fill="#61707f" class="caps">CORRIENTE</text>
+      <text id="chip-current-value" data-field="current" x="1204" y="596" font-size="64" font-weight="600" fill="#16212d">N/D</text>
+    </g>
+
+    <g id="chip-time">
+      <rect x="1180" y="624" width="396" height="116" rx="14" fill="#ffffff" stroke="#d5dee7" stroke-width="2"/>
+      <rect x="1180" y="636" width="5" height="92" rx="2.5" fill="#8b98a5"/>
+      <text x="1204" y="670" font-size="56" fill="#61707f" class="caps">TIEMPO</text>
+      <text id="chip-time-value" data-field="time" x="1204" y="724" font-size="64" font-weight="600" fill="#16212d">N/D</text>
+    </g>
+  </g>
+
+  <!-- ============================================================
+       4. PIE
+       ============================================================ -->
+  <g id="status-footer">
+    <text id="footer-link" data-field="port-baud" x="24" y="796" font-size="56" fill="#46586a" class="mono">COM — · 38400 8N1</text>
+    <text id="footer-update" data-field="update-source" x="1576" y="796" font-size="56" fill="#61707f" text-anchor="end" class="mono">ACT — · FUENTE —</text>
+    <text id="footer-legend" x="24" y="852" font-size="56" fill="#61707f">Terminales: HV (rojo) · RETURN (negro) · caja a tierra</text>
+  </g>
+</svg>

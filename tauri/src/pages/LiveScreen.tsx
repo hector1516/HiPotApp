@@ -3,6 +3,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Gauge } from '../components/Gauge';
 import { GaugeZoomModal, playGaugeTone, type ZoomGauge } from '../components/GaugeZoomModal';
+import { HipotStatus } from '../components/instruments/HipotStatus';
+import { PlcStatus } from '../components/instruments/PlcStatus';
+import { mapHipotStatus, mapPlcStatus } from '../hardware/statusModels';
 import { useDevices } from '../hooks/useDevices';
 
 type IoData = {
@@ -99,11 +102,27 @@ export function LiveScreen({
   const last = devices.data.timestamp;
   const [zoom, setZoom] = useState<ZoomTarget | null>(null);
   const [printer, setPrinter] = useState<any>({});
+  const [config, setConfig] = useState<any>({});
   const [pcValues, setPcValues] = useState<Record<string, number>>({});
+  const [viewMode, setViewMode] = useState<'instruments' | 'readings'>('instruments');
   const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight });
+  const panelPlc = mapPlcStatus(io, config, last);
+  const panelHipot = mapHipotStatus(
+    hipot,
+    hipotLive,
+    last,
+    devices.data.test_running === true,
+    phase,
+  );
 
   useEffect(() => {
-    invoke<any>('get_config').then(c => setPrinter(c || {})).catch(() => {});
+    invoke<any>('get_config')
+      .then(c => {
+        const next = c || {};
+        setPrinter(next);
+        setConfig(next);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -257,10 +276,64 @@ export function LiveScreen({
           <span className="pill"><span className={`dot ${statusClass(hipotOk)}`} /> Hipot</span>
           <span className="pill"><span className={`dot ${statusClass(hardwareReady)}`} /> SQL</span>
           <span className="live-updated">{last || '—'}</span>
+          <div className="live-view-switch" role="group" aria-label="Vista de Live">
+            <button
+              className={`btn sm ${viewMode === 'instruments' ? 'primary' : ''}`}
+              aria-pressed={viewMode === 'instruments'}
+              onClick={() => setViewMode('instruments')}
+            >
+              Instrumentos
+            </button>
+            <button
+              className={`btn sm ${viewMode === 'readings' ? 'primary' : ''}`}
+              aria-pressed={viewMode === 'readings'}
+              onClick={() => setViewMode('readings')}
+            >
+              Lecturas
+            </button>
+          </div>
           <button className="btn" onClick={onBack}>Volver</button>
         </div>
       </div>
 
+      {viewMode === 'instruments' ? (
+        <div className="live-instruments">
+          <section className="instrument-card instrument-card-hipot">
+            <div className="instrument-card-head">
+              <div>
+                <div className="rail-eyebrow">Instrumento</div>
+                <h3>Estatus Hipot</h3>
+              </div>
+              <span className={`pill ${hipotOk ? 'on' : 'off'}`}>{hipotOk ? 'Serial en línea' : 'Sin conexión'}</span>
+            </div>
+            <HipotStatus data={panelHipot} onOpenDetail={() => setViewMode('readings')} />
+            <div className="instrument-card-foot">
+              <span>{panelHipot.port ?? '—'} · {panelHipot.baud} 8N1</span>
+              <span>{panelHipot.data_source === 'serial' ? 'TD? en vivo' : 'Sin lectura'}</span>
+            </div>
+          </section>
+
+          <section className="instrument-card instrument-card-plc">
+            <div className="instrument-card-head">
+              <div>
+                <div className="rail-eyebrow">Instrumento</div>
+                <h3>Estatus PLC</h3>
+              </div>
+              <span className={`pill ${plcOk ? 'on' : 'off'}`}>{plcOk ? 'DB100 en línea' : 'Sin conexión'}</span>
+            </div>
+            <PlcStatus data={panelPlc} onOpenDetail={() => setViewMode('readings')} />
+            <div className="instrument-card-foot">
+              <span>{panelPlc.outputs ? `${Object.keys(panelPlc.outputs).length} salidas Q` : 'Salidas Q —'}</span>
+              <span>SZL CPU: N/D</span>
+            </div>
+          </section>
+
+          <div className="instrument-note">
+            El PLC muestra conexión, DB100 y salidas reales. Modo CPU, LEDs, ciclo y diagnóstico
+            quedan en N/D hasta integrar SZL. El Hipot usa el puerto serial único de la app.
+          </div>
+        </div>
+      ) : (
       <div className="live-dashboard">
         <section className="live-block live-block-plc">
           <div className="live-block-head">
@@ -399,6 +472,7 @@ export function LiveScreen({
           </div>
         </section>
       </div>
+      )}
 
       <GaugeZoomModal item={zoomItem} onClose={closeZoom} />
     </div>

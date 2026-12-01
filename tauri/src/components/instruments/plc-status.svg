@@ -1,0 +1,468 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  plc-status.svg — HiPotApp · módulo visual de estatus del PLC
+  Canvas maestro 1200 × 1400 · fondo transparente.
+  Estado por atributos en la raíz: data-state, data-diag, data-maint.
+  Salidas activas: clase .on en <rect class="dq-led" data-q="q0.5">.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" id="plc-status" viewBox="0 0 1200 1400" width="1200" height="1400"
+     role="img" aria-labelledby="plc-status-title plc-status-desc"
+     data-state="unknown" data-diag="none" data-maint="off">
+  <title id="plc-status-title">Estatus del PLC Siemens SIMATIC S7-1200</title>
+  <desc id="plc-status-desc">Ilustración del PLC S7-1200 como puente de E/S por DB100, con LEDs de estado, puerto Ethernet,
+  terminales de E/S y riel DIN con los módulos Weidmüller A1 a A4.</desc>
+
+  <defs>
+    <linearGradient id="g-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#33455a"/>
+      <stop offset="0.45" stop-color="#27364a"/>
+      <stop offset="1" stop-color="#1b2736"/>
+    </linearGradient>
+    <linearGradient id="g-front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eef2f6"/>
+      <stop offset="1" stop-color="#dde4ea"/>
+    </linearGradient>
+    <linearGradient id="g-band" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#243244"/>
+      <stop offset="1" stop-color="#1a2431"/>
+    </linearGradient>
+    <linearGradient id="g-rail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b9c4cf"/>
+      <stop offset="0.35" stop-color="#9aa7b4"/>
+      <stop offset="1" stop-color="#7d8b98"/>
+    </linearGradient>
+    <linearGradient id="g-mod" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f1f4f7"/>
+      <stop offset="1" stop-color="#dfe5ea"/>
+    </linearGradient>
+    <linearGradient id="g-cage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c8d2da"/>
+      <stop offset="1" stop-color="#9fabb5"/>
+    </linearGradient>
+    <filter id="soft" x="-120%" y="-120%" width="340%" height="340%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+
+    <!-- bornes reutilizados -->
+    <g id="tooth-di">
+      <rect x="0" y="136" width="66" height="56" rx="4" fill="#3f6b52"/>
+      <rect x="0" y="136" width="66" height="14" rx="4" fill="#4f7f61"/>
+      <circle cx="33" cy="170" r="12" fill="#22402f"/>
+      <circle cx="33" cy="170" r="5" fill="#6f9279"/>
+    </g>
+    <g id="tooth-dq">
+      <rect x="0" y="738" width="26" height="70" rx="4" fill="#3f6b52"/>
+      <rect x="0" y="738" width="26" height="12" rx="4" fill="#4f7f61"/>
+      <circle cx="13" cy="782" r="6" fill="#22402f"/>
+    </g>
+
+    <style><![CDATA[
+      #plc-status{
+        --navy:#1e2a3a; --steel:#2b3a4a;
+        --ink:#16212d; --muted:#5b6b7d;
+        --accent:#b7790f;
+        --ok:#166534; --err:#991b1b; --warn:#92400e; --info:#1e40af;
+        --led-off:#6b7a89;
+        --conn:#6b7a89; --conn-dot:#8b98a5;
+        --chip-run:#8b98a5; --chip-cycle:#8b98a5; --chip-diag:#8b98a5; --chip-count:#8b98a5;
+        --bus:#8b98a5;
+      }
+      #plc-status text{
+        font-family:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;
+        font-variant-numeric:tabular-nums;
+      }
+      #plc-status .mono{font-family:"Cascadia Mono","Consolas",ui-monospace,monospace}
+      #plc-status .u{letter-spacing:.055em}
+      #plc-status .lit{letter-spacing:.16em}
+
+      /* ---- LEDs ---- */
+      .led{ --c:var(--led-off); --halo:.08 }
+      .led .led-halo{ fill:var(--c); opacity:var(--halo) }
+      .led .led-core{ fill:var(--c) }
+
+      /* ---- CONNECTING ---- */
+      #plc-status[data-state="connecting"]{ --conn:#1e40af; --conn-dot:#1e40af }
+      #plc-status[data-state="connecting"] .eth-act{ fill:#b7790f; animation:eth-slow 1.8s cubic-bezier(.22,1,.36,1) infinite }
+
+      /* ---- RUN ---- */
+      #plc-status[data-state="run"]{ --conn:#166534; --conn-dot:#166534; --chip-run:#166534; --bus:#b7790f }
+      #plc-status[data-state="run"] #led-run{ --c:#2f9e5f; --halo:.30 }
+      #plc-status[data-state="run"] #led-run .led-halo{ animation:pulse-soft 2.4s cubic-bezier(.22,1,.36,1) infinite }
+      #plc-status[data-state="run"] .eth-link{ fill:#1e40af }
+      #plc-status[data-state="run"] .eth-act{ fill:#b7790f; animation:eth-act 2s steps(1,end) infinite }
+      #plc-status[data-state="run"] .bus-dash{ stroke:#b7790f; animation:dashflow 3s linear infinite }
+
+      /* ---- STOP ---- */
+      #plc-status[data-state="stop"]{ --conn:#92400e; --conn-dot:#92400e; --chip-run:#92400e }
+      #plc-status[data-state="stop"] #led-run{ --c:#c07d10; --halo:.24 }
+      #plc-status[data-state="stop"] .eth-link{ fill:#1e40af }
+
+      /* ---- STARTUP ---- */
+      #plc-status[data-state="startup"]{ --conn:#92400e; --conn-dot:#92400e; --chip-run:#92400e }
+      #plc-status[data-state="startup"] #led-run{ --halo:.24 }
+      #plc-status[data-state="startup"] #led-run .led-core{ animation:startup-core 2.4s steps(1,end) infinite }
+      #plc-status[data-state="startup"] #led-run .led-halo{ animation:startup-halo 2.4s steps(1,end) infinite }
+      #plc-status[data-state="startup"] .eth-link{ fill:#1e40af }
+
+      /* ---- ERROR ---- */
+      #plc-status[data-state="error"]{ --conn:#166534; --conn-dot:#166534; --chip-run:#991b1b }
+      #plc-status[data-state="error"] #led-run{ --c:#c07d10; --halo:.18 }
+      #plc-status[data-state="error"] #led-error{ --c:#b72020; --halo:.30 }
+      #plc-status[data-state="error"] #led-error .led-halo{ animation:pulse-error 1.5s cubic-bezier(.22,1,.36,1) infinite }
+      #plc-status[data-state="error"] .eth-link{ fill:#1e40af }
+
+      /* ---- MAINTENANCE ---- */
+      #plc-status[data-state="maintenance"]{ --conn:#166534; --conn-dot:#166534; --chip-run:#92400e }
+      #plc-status[data-state="maintenance"] #led-maint{ --c:#c07d10; --halo:.28 }
+      #plc-status[data-state="maintenance"] #led-maint .led-halo{ animation:pulse-soft 2.2s cubic-bezier(.22,1,.36,1) infinite }
+      #plc-status[data-state="maintenance"] #led-run{ --c:#c07d10; --halo:.18 }
+      #plc-status[data-state="maintenance"] .eth-link{ fill:#1e40af }
+
+      /* ---- OFFLINE ---- */
+      #plc-status[data-state="offline"]{ --conn:#991b1b; --conn-dot:#991b1b }
+      #plc-status[data-state="offline"] #plc-art{ filter:grayscale(.72); opacity:.94 }
+      #plc-status[data-state="offline"] .eth-housing{ stroke:#991b1b; stroke-opacity:.55 }
+      #plc-status #eth-offline{ opacity:0 }
+      #plc-status[data-state="offline"] #eth-offline{ opacity:.9 }
+
+      /* ---- override de dato para MAINT ---- */
+      #plc-status[data-maint="on"] #led-maint{ --c:#c07d10; --halo:.28 }
+      #plc-status[data-maint="blink"] #led-maint{ --c:#c07d10; --halo:.26 }
+      #plc-status[data-maint="blink"] #led-maint .led-halo{ animation:pulse-soft 2.2s cubic-bezier(.22,1,.36,1) infinite }
+
+      /* ---- severidad del diagnóstico ---- */
+      #plc-status[data-diag="info"]   { --chip-diag:#1e40af }
+      #plc-status[data-diag="warning"]{ --chip-diag:#92400e }
+      #plc-status[data-diag="error"]  { --chip-diag:#991b1b }
+
+      /* ---- salidas activas (solo dato real de DB100) ---- */
+      #plc-status .dq-led{ fill:#54626f }
+      #plc-status .dq-led.on{ fill:#d0911f }
+
+      /* ---- interacción ---- */
+      #plc-hit{cursor:pointer; transition:transform .12s ease}
+      #plc-hit .focus-ring{ opacity:0; transition:opacity .18s ease }
+      #plc-hit:hover .focus-ring{ opacity:.5 }
+      #plc-hit:focus-visible{ outline:none }
+      #plc-hit:focus-visible .focus-ring{ opacity:.9 }
+      #plc-hit:active{ transform:translateY(1px) }
+
+      @keyframes pulse-soft{
+        0%,100%{ opacity:.55 }
+        50%{ opacity:1 }
+      }
+      @keyframes pulse-error{
+        0%,100%{ opacity:.22 }
+        6%{ opacity:1 }
+        26%{ opacity:.22 }
+        46%{ opacity:.9 }
+        64%{ opacity:.22 }
+      }
+      @keyframes eth-act{
+        0%,58%{ opacity:1 }
+        59%,100%{ opacity:.18 }
+      }
+      @keyframes eth-slow{
+        0%,100%{ opacity:.15 }
+        50%{ opacity:1 }
+      }
+      @keyframes startup-core{
+        0%,54%{ fill:#2f9e5f }
+        55%,100%{ fill:#c07d10 }
+      }
+      @keyframes startup-halo{
+        0%,54%{ opacity:.9 }
+        55%,100%{ opacity:.35 }
+      }
+      @keyframes dashflow{
+        to{ stroke-dashoffset:-84 }
+      }
+
+      @media (prefers-reduced-motion: reduce){
+        #plc-status *{ animation:none !important; transition:none !important }
+        #plc-status[data-state="startup"] #led-run .led-core{ fill:#2f9e5f }
+      }
+    ]]></style>
+  </defs>
+
+  <!-- ============================================================
+       1. CABECERA
+       ============================================================ -->
+  <g id="status-header">
+    <rect x="24" y="34" width="6" height="70" rx="3" fill="#b7790f"/>
+    <g id="label-model">
+      <text x="46" y="70" font-size="50" font-weight="600" fill="#1e2a3a" data-field="model">SIMATIC S7-1200</text>
+    </g>
+    <g id="label-db100">
+      <text x="46" y="108" font-size="40" fill="#5b6b7d" data-field="role">DB100 · PLC puente</text>
+    </g>
+
+    <g id="status-chip-connection">
+      <rect x="780" y="24" width="396" height="84" rx="42" fill="#ffffff" stroke="#d3dde6" stroke-width="2"/>
+      <circle cx="832" cy="66" r="20" fill="var(--conn-dot)" opacity=".14"/>
+      <circle cx="832" cy="66" r="12" fill="var(--conn-dot)"/>
+      <text id="chip-connection-text" data-field="connection-text" x="862" y="80"
+            font-size="40" font-weight="600" fill="#1e2a3a" style="letter-spacing:.015em">SIN DATO</text>
+    </g>
+  </g>
+
+  <!-- ============================================================
+       2. PLC S7-1200
+       ============================================================ -->
+  <g id="plc-art">
+    <g id="plc-hit" tabindex="0" role="button" aria-label="Abrir detalle del PLC">
+      <rect class="focus-ring" x="138" y="116" width="904" height="712" rx="24"
+            fill="none" stroke="#b7790f" stroke-width="3" stroke-dasharray="10 8"/>
+
+      <g id="plc-body">
+        <rect x="150" y="128" width="880" height="688" rx="14" fill="url(#g-body)" stroke="#14202b" stroke-width="2"/>
+
+        <!-- terminales DI -->
+        <path d="M164,128 H1016 A14,14 0 0 1 1030,142 V198 H150 V142 A14,14 0 0 1 164,128 Z" fill="url(#g-band)"/>
+        <g id="terminal-di">
+          <text x="182" y="174" font-size="40" fill="#cfd9e3" class="u">DI I0.0–I0.7</text>
+          <g id="di-teeth">
+            <use href="#tooth-di" x="430"/>
+            <use href="#tooth-di" x="504"/>
+            <use href="#tooth-di" x="578"/>
+            <use href="#tooth-di" x="652"/>
+            <use href="#tooth-di" x="726"/>
+            <use href="#tooth-di" x="800"/>
+            <use href="#tooth-di" x="874"/>
+            <use href="#tooth-di" x="948"/>
+          </g>
+        </g>
+
+        <!-- frente -->
+        <g id="plc-front">
+          <rect x="166" y="206" width="848" height="512" rx="7" fill="url(#g-front)" stroke="#c3ccd6" stroke-width="2"/>
+          <rect x="166" y="206" width="848" height="512" rx="7" fill="none" stroke="#ffffff" stroke-opacity=".55"/>
+
+          <rect x="190" y="224" width="372" height="174" rx="9" fill="#eef2f6" stroke="#cfd8e1" stroke-width="2"/>
+          <rect x="190" y="224" width="372" height="174" rx="9" fill="none" stroke="#ffffff" stroke-opacity=".7"/>
+
+          <g id="led-run" class="led">
+            <circle class="led-halo" cx="228" cy="264" r="24" filter="url(#soft)"/>
+            <circle class="led-core" cx="228" cy="264" r="15"/>
+            <circle cx="222" cy="258" r="5" fill="#ffffff" opacity=".32"/>
+            <text x="272" y="277" font-size="40" font-weight="600" fill="#2b3a4a" class="u">RUN/STOP</text>
+          </g>
+          <g id="led-error" class="led">
+            <circle class="led-halo" cx="228" cy="312" r="24" filter="url(#soft)"/>
+            <circle class="led-core" cx="228" cy="312" r="15"/>
+            <circle cx="222" cy="306" r="5" fill="#ffffff" opacity=".32"/>
+            <text x="272" y="325" font-size="40" font-weight="600" fill="#2b3a4a" class="u">ERROR</text>
+          </g>
+          <g id="led-maint" class="led">
+            <circle class="led-halo" cx="228" cy="360" r="24" filter="url(#soft)"/>
+            <circle class="led-core" cx="228" cy="360" r="15"/>
+            <circle cx="222" cy="354" r="5" fill="#ffffff" opacity=".32"/>
+            <text x="272" y="373" font-size="40" font-weight="600" fill="#2b3a4a" class="u">MAINT</text>
+          </g>
+
+          <g id="plc-plate">
+            <text x="990" y="264" font-size="40" fill="#7b8794" text-anchor="end" class="lit">SIMATIC</text>
+            <text x="990" y="332" font-size="64" font-weight="700" fill="#2b3a4a" text-anchor="end" letter-spacing=".01em">S7-1200</text>
+            <rect x="930" y="348" width="60" height="5" rx="2.5" fill="#b7790f"/>
+            <text x="990" y="392" font-size="40" fill="#5b6b7d" text-anchor="end" class="u">PLC PUENTE</text>
+          </g>
+
+          <g id="bus-strip">
+            <path d="M190,446 H990" fill="none" stroke="#c2ccd6" stroke-width="2"/>
+            <path class="bus-dash" d="M190,446 H990" fill="none" stroke="#8b98a5" stroke-width="5"
+                  stroke-linecap="round" stroke-dasharray="2 26"/>
+            <circle cx="190" cy="446" r="4" fill="#a7b3bf"/>
+            <circle cx="990" cy="446" r="4" fill="#a7b3bf"/>
+          </g>
+
+          <g id="power-24v">
+            <text x="190" y="547" font-size="40" fill="#5b6b7d" class="u">24 V DC</text>
+            <rect x="190" y="562" width="152" height="128" rx="8" fill="#2b3a4a" stroke="#1a2431" stroke-width="2"/>
+            <circle cx="232" cy="626" r="21" fill="#8b98a5"/>
+            <circle cx="232" cy="626" r="13" fill="#4a5764"/>
+            <path d="M225,626 H239" stroke="#b9c4cf" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="300" cy="626" r="21" fill="#8b98a5"/>
+            <circle cx="300" cy="626" r="13" fill="#4a5764"/>
+            <path d="M293,626 H307" stroke="#b9c4cf" stroke-width="4" stroke-linecap="round"/>
+          </g>
+
+          <g id="eth-port">
+            <text x="500" y="536" font-size="40" fill="#5b6b7d" class="u">ETH · 102</text>
+            <rect class="eth-housing" x="500" y="552" width="200" height="138" rx="8" fill="#1b2632" stroke="#0a1118" stroke-width="2"/>
+            <rect x="512" y="566" width="176" height="110" rx="5" fill="url(#g-cage)"/>
+            <rect x="522" y="576" width="156" height="72" rx="3" fill="#0b1118"/>
+            <g fill="#c9a227">
+              <rect x="534" y="626" width="5" height="16" rx="2"/>
+              <rect x="551" y="626" width="5" height="16" rx="2"/>
+              <rect x="568" y="626" width="5" height="16" rx="2"/>
+              <rect x="585" y="626" width="5" height="16" rx="2"/>
+              <rect x="602" y="626" width="5" height="16" rx="2"/>
+              <rect x="619" y="626" width="5" height="16" rx="2"/>
+              <rect x="636" y="626" width="5" height="16" rx="2"/>
+              <rect x="653" y="626" width="5" height="16" rx="2"/>
+            </g>
+            <rect x="570" y="660" width="60" height="14" rx="3" fill="#0b1118"/>
+            <g id="eth-led">
+              <circle class="eth-link" cx="536" cy="665" r="8" fill="#6b7a89" stroke="#0b1118" stroke-width="2"/>
+              <circle class="eth-act" cx="660" cy="665" r="8" fill="#6b7a89" stroke="#0b1118" stroke-width="2"/>
+            </g>
+          </g>
+
+          <g id="mem-door">
+            <rect x="812" y="562" width="176" height="128" rx="7" fill="#d7dee5" stroke="#b9c5d0" stroke-width="2"/>
+            <path d="M812,614 H988" stroke="#b9c5d0" stroke-width="2"/>
+            <rect x="856" y="642" width="88" height="18" rx="9" fill="#c3ccd6"/>
+            <text x="900" y="605" font-size="40" fill="#6b7a89" text-anchor="middle" class="u">µSD</text>
+          </g>
+        </g>
+
+        <!-- terminales DQ -->
+        <path d="M150,726 H1030 V802 A14,14 0 0 1 1016,816 H164 A14,14 0 0 1 150,802 Z" fill="url(#g-band)"/>
+        <g id="terminal-dq">
+          <text x="182" y="776" font-size="40" fill="#cfd9e3" class="u">DQ Q0.0–Q1.7</text>
+          <g id="dq-teeth">
+            <use href="#tooth-dq" x="505"/>
+            <use href="#tooth-dq" x="536"/>
+            <use href="#tooth-dq" x="567"/>
+            <use href="#tooth-dq" x="598"/>
+            <use href="#tooth-dq" x="629"/>
+            <use href="#tooth-dq" x="660"/>
+            <use href="#tooth-dq" x="691"/>
+            <use href="#tooth-dq" x="722"/>
+            <use href="#tooth-dq" x="753"/>
+            <use href="#tooth-dq" x="784"/>
+            <use href="#tooth-dq" x="815"/>
+            <use href="#tooth-dq" x="846"/>
+            <use href="#tooth-dq" x="877"/>
+            <use href="#tooth-dq" x="908"/>
+            <use href="#tooth-dq" x="939"/>
+            <use href="#tooth-dq" x="970"/>
+            <rect class="dq-led" data-q="q0.0" x="512" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q0.1" x="543" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q0.2" x="574" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q0.3" x="605" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q0.4" x="636" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q0.5" x="667" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q0.6" x="698" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q0.7" x="729" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q1.0" x="760" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q1.1" x="791" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q1.2" x="822" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q1.3" x="853" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q1.4" x="884" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q1.5" x="915" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q1.6" x="946" y="742" width="12" height="12" rx="2"/>
+            <rect class="dq-led" data-q="q1.7" x="977" y="742" width="12" height="12" rx="2"/>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+
+  <!-- marca de puerto caído (fuera del filtro de desaturación) -->
+  <rect id="eth-offline" x="490" y="544" width="220" height="154" rx="14"
+        fill="none" stroke="#991b1b" stroke-width="4" stroke-dasharray="16 10"/>
+
+  <!-- ============================================================
+       3. RIEL DIN
+       ============================================================ -->  <g id="din-rail">
+    <text x="24" y="872" font-size="40" fill="#5b6b7d" class="u">RIEL DIN · MÓDULOS WEIDMÜLLER A1–A4 · externos al PLC</text>
+
+    <rect x="24" y="990" width="1152" height="28" rx="4" fill="url(#g-rail)"/>
+    <rect x="24" y="990" width="1152" height="6" rx="3" fill="#c6d0da"/>
+    <g fill="#6b7885">
+      <rect x="52" y="1002" width="34" height="9" rx="4.5"/>
+      <rect x="148" y="1002" width="34" height="9" rx="4.5"/>
+      <rect x="244" y="1002" width="34" height="9" rx="4.5"/>
+      <rect x="340" y="1002" width="34" height="9" rx="4.5"/>
+      <rect x="436" y="1002" width="34" height="9" rx="4.5"/>
+      <rect x="532" y="1002" width="34" height="9" rx="4.5"/>
+      <rect x="628" y="1002" width="34" height="9" rx="4.5"/>
+      <rect x="724" y="1002" width="34" height="9" rx="4.5"/>
+      <rect x="820" y="1002" width="34" height="9" rx="4.5"/>
+      <rect x="916" y="1002" width="34" height="9" rx="4.5"/>
+      <rect x="1012" y="1002" width="34" height="9" rx="4.5"/>
+      <rect x="1108" y="1002" width="34" height="9" rx="4.5"/>
+    </g>
+
+    <g id="module-a1">
+      <rect x="24" y="886" width="258" height="104" rx="7" fill="url(#g-mod)" stroke="#b9c5d0" stroke-width="2"/>
+      <rect x="24" y="886" width="258" height="10" rx="5" fill="#f6f8fa"/>
+      <rect x="24" y="976" width="258" height="14" fill="#4a6f5b"/>
+      <rect x="218" y="904" width="22" height="22" rx="4" fill="#c07d10" opacity=".85"/>
+      <text x="48" y="932" font-size="52" font-weight="700" fill="#2b3a4a">A1</text>
+      <text x="48" y="968" font-size="40" fill="#5b6b7d" class="u">0–220 VAC</text>
+    </g>
+    <g id="module-a2">
+      <rect x="322" y="886" width="258" height="104" rx="7" fill="url(#g-mod)" stroke="#b9c5d0" stroke-width="2"/>
+      <rect x="322" y="886" width="258" height="10" rx="5" fill="#f6f8fa"/>
+      <rect x="322" y="976" width="258" height="14" fill="#4a6f5b"/>
+      <rect x="516" y="904" width="22" height="22" rx="4" fill="#94a3b8"/>
+      <text x="346" y="932" font-size="52" font-weight="700" fill="#2b3a4a">A2</text>
+      <text x="346" y="968" font-size="40" fill="#5b6b7d" class="u">0–1 A</text>
+    </g>
+    <g id="module-a3">
+      <rect x="620" y="886" width="258" height="104" rx="7" fill="url(#g-mod)" stroke="#b9c5d0" stroke-width="2"/>
+      <rect x="620" y="886" width="258" height="10" rx="5" fill="#f6f8fa"/>
+      <rect x="620" y="976" width="258" height="14" fill="#4a6f5b"/>
+      <rect x="814" y="904" width="22" height="22" rx="4" fill="#94a3b8"/>
+      <text x="644" y="932" font-size="52" font-weight="700" fill="#2b3a4a">A3</text>
+      <text x="644" y="968" font-size="40" fill="#5b6b7d" class="u">0–10 A</text>
+    </g>
+    <g id="module-a4">
+      <rect x="918" y="886" width="258" height="104" rx="7" fill="url(#g-mod)" stroke="#b9c5d0" stroke-width="2"/>
+      <rect x="918" y="886" width="258" height="10" rx="5" fill="#f6f8fa"/>
+      <rect x="918" y="976" width="258" height="14" fill="#4a6f5b"/>
+      <rect x="1112" y="904" width="22" height="22" rx="4" fill="#94a3b8"/>
+      <text x="942" y="932" font-size="52" font-weight="700" fill="#2b3a4a">A4</text>
+      <text x="942" y="968" font-size="40" fill="#5b6b7d" class="u">0–20 A</text>
+    </g>
+  </g>
+
+  <!-- ============================================================
+       4. CHIPS
+       ============================================================ -->
+  <g id="chips">
+    <g id="status-chip-run">
+      <rect x="24" y="1044" width="560" height="104" rx="14" fill="#ffffff" stroke="#d5dee7" stroke-width="2"/>
+      <rect x="24" y="1056" width="5" height="80" rx="2.5" fill="var(--chip-run)"/>
+      <text x="54" y="1080" font-size="40" fill="#61707f" class="u">MODO CPU</text>
+      <text id="chip-run-value" data-field="mode" x="54" y="1138" font-size="54" font-weight="600" fill="#16212d">N/D</text>
+      <circle cx="524" cy="1122" r="12" fill="var(--chip-run)"/>
+    </g>
+
+    <g id="status-chip-cycle">
+      <rect x="616" y="1044" width="560" height="104" rx="14" fill="#ffffff" stroke="#d5dee7" stroke-width="2"/>
+      <rect x="616" y="1056" width="5" height="80" rx="2.5" fill="var(--chip-cycle)"/>
+      <text x="646" y="1080" font-size="40" fill="#61707f" class="u">TIEMPO DE CICLO</text>
+      <text id="chip-cycle-value" data-field="cycle" x="646" y="1138" font-size="54" font-weight="600" fill="#16212d">N/D</text>
+      <text id="chip-cycle-sub" data-field="cycle-range" x="1148" y="1138" font-size="40" fill="#5b6b7d" text-anchor="end">—</text>
+    </g>
+
+    <g id="status-chip-diag">
+      <rect x="24" y="1160" width="560" height="104" rx="14" fill="#ffffff" stroke="#d5dee7" stroke-width="2"/>
+      <rect x="24" y="1172" width="5" height="80" rx="2.5" fill="var(--chip-diag)"/>
+      <text x="54" y="1196" font-size="40" fill="#61707f" class="u">DIAGNÓSTICO</text>
+      <text id="chip-diag-value" data-field="diag-text" x="54" y="1254" font-size="40" font-weight="600" fill="#16212d">SIN LECTURA</text>
+      <text id="chip-diag-sub" data-field="diag-code" x="556" y="1196" font-size="40" fill="#5b6b7d" text-anchor="end">—</text>
+    </g>
+
+    <g id="status-chip-count">
+      <rect x="616" y="1160" width="560" height="104" rx="14" fill="#ffffff" stroke="#d5dee7" stroke-width="2"/>
+      <rect x="616" y="1172" width="5" height="80" rx="2.5" fill="var(--chip-count)"/>
+      <text x="646" y="1196" font-size="40" fill="#61707f" class="u">CICLOS</text>
+      <text id="chip-count-value" data-field="count" x="646" y="1254" font-size="54" font-weight="600" fill="#16212d">N/D</text>
+      <text id="chip-count-sub" data-field="diag-count" x="1148" y="1246" font-size="40" fill="#5b6b7d" text-anchor="end">—</text>
+    </g>
+  </g>
+
+  <!-- ============================================================
+       5. PIE
+       ============================================================ -->
+  <g id="status-footer">
+    <text id="footer-addr" data-field="ip-rack-slot" x="24" y="1310" font-size="40" fill="#46586a" class="mono">IP — · RACK — · SLOT —</text>
+    <text id="footer-update" data-field="last-update" x="1176" y="1310" font-size="40" fill="#61707f" text-anchor="end" class="mono">ACT —</text>
+    <text id="footer-hw" data-field="firmware-serial" x="24" y="1356" font-size="40" fill="#61707f" class="mono">FW — · SN —</text>
+    <text id="footer-latency" data-field="latency-source" x="1176" y="1356" font-size="40" fill="#61707f" text-anchor="end" class="mono">LAT — · —</text>
+  </g>
+</svg>
