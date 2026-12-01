@@ -22,7 +22,7 @@ CREATE TABLE app_logs (
 CREATE TABLE configurations (
 	id INTEGER NOT NULL IDENTITY, 
 	config_key NVARCHAR(50) NOT NULL, 
-	config_value NVARCHAR(500) NOT NULL, 
+	config_value NVARCHAR(MAX) NOT NULL, 
 	updated_at DATETIME NULL, 
 	PRIMARY KEY (id), 
 	UNIQUE (config_key)

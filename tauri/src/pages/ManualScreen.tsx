@@ -117,24 +117,38 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       name: c.name, min: c.min, max: c.max, enabled: c.enabled !== false,
     }));
 
-  const testOne = async (name: string) => {
+  const writeOutput = async (key: string, value: boolean) => {
+    const r = await invoke<any>('plc_manual_output', { key, value });
+    if (r?.error) throw new Error(r.error);
+  };
+
+  const testOne = async (name: string, max: number) => {
     if (active) return;
     setActive(name); setErr('');
+    const outputKey = name.toUpperCase() === 'DEFROST' ? 'HEATERS' : name.toUpperCase();
+    const rangeKey = max <= 1 ? 'RANGE_1A' : max <= 10 ? 'RANGE_10A' : 'RANGE_20A';
+    const channel = max <= 1 ? 'IA1' : max <= 10 ? 'IA2' : 'IA3';
+    const voltageKey = voltage < 150 ? 'KM2_120' : 'KM1_220';
+    const otherVoltageKey = voltage < 150 ? 'KM1_220' : 'KM2_120';
     try {
-      // Dispara UNA vez. Después solo se consultan resultados.
-      const first = await invoke<any>('plc_test_component', { component: name, voltage });
-      setValues(v => ({ ...v, [name]: Number(first?.value ?? 0) }));
-      for (let i = 0; i < 6; i++) {
-        await new Promise(res => setTimeout(res, 400));
-        try {
-          const all = await invoke<any>('plc_read_results');
-          const v = all?.[name] ?? all?.[name.toUpperCase()];
-          if (typeof v === 'number') setValues(prev => ({ ...prev, [name]: v }));
-        } catch {}
+      await writeOutput(otherVoltageKey, false);
+      await writeOutput(voltageKey, true);
+      await writeOutput(rangeKey, true);
+      await writeOutput(outputKey, true);
+      await new Promise(res => setTimeout(res, 1200));
+      const io = await invoke<any>('plc_io_status');
+      const value = io?.analog?.[channel];
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        setValues(v => ({ ...v, [name]: value }));
       }
+      await devices.refresh();
     } catch (e: any) {
       setErr(String(e?.message ?? e));
     } finally {
+      try { await writeOutput(outputKey, false); } catch {}
+      try { await writeOutput(rangeKey, false); } catch {}
+      try { await writeOutput(voltageKey, false); } catch {}
+      await devices.refresh().catch(() => {});
       setActive(null);
     }
   };
@@ -413,7 +427,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                     className={`btn ${measuring ? '' : 'primary'}`}
                     style={{ width: '100%', marginTop: 8 }}
                     disabled={busy || !c.enabled}
-                    onClick={() => testOne(c.name)}
+                    onClick={() => testOne(c.name, c.max)}
                   >
                     {measuring ? 'Midiendo…' : 'Probar'}
                   </button>

@@ -400,6 +400,11 @@ pub fn ensure_schema() -> Result<usize, String> {
         ensure_column(conn, "hipot_results", "timestamp", "DATETIME")?;
         ensure_column(conn, "configurations", "updated_at", "DATETIME")?;
         ensure_column(conn, "app_logs", "user_id", "INTEGER")?;
+        // Calibración/output_map guardan JSON que supera NVARCHAR(500).
+        execute(
+            conn,
+            "ALTER TABLE configurations ALTER COLUMN config_value NVARCHAR(MAX) NOT NULL",
+        )?;
 
         execute(conn, "IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'schema_migrations') \
             CREATE TABLE schema_migrations (version INT NOT NULL PRIMARY KEY, applied_at DATETIME NOT NULL)")?;
