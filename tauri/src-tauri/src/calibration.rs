@@ -76,6 +76,9 @@ impl ChannelCalibration {
         if !self.is_valid() || !raw.is_finite() {
             return None;
         }
+        if raw < 0.0 || raw > ADC_FULL_SCALE {
+            return None;
+        }
         let span = self.raw_high - self.raw_low;
         Some(self.eng_low + (raw - self.raw_low) * (self.eng_high - self.eng_low) / span)
     }
@@ -324,6 +327,13 @@ mod tests {
         assert!((ch.to_eng(5530.0).unwrap() - 0.0).abs() < 1e-9);
         assert!((ch.to_eng(27648.0).unwrap() - 1.0).abs() < 1e-9);
         assert!((ch.to_eng(16589.0).unwrap() - 0.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn out_of_range_raw_has_no_engineering_value() {
+        let ch = channel("IA1", 0.0, 0.0, 27648.0, 1.0);
+        assert_eq!(ch.to_eng(65469.0), None);
+        assert_eq!(ch.to_eng(-1.0), None);
     }
 
     #[test]
