@@ -382,6 +382,113 @@ fn output_map_save(payload: serde_json::Value, user: String) -> String {
     result
 }
 
+// --- Mapeo de variables app <-> PLC/Hipot ---
+
+#[tauri::command]
+fn variable_mappings_get() -> serde_json::Value {
+    db::repo::variable_mappings_list()
+}
+
+#[tauri::command]
+fn variable_mappings_save(items: serde_json::Value, user: String) -> String {
+    if let Err(e) = require_admin(&user) {
+        return format!("error: {}", e);
+    }
+    if TEST_RUNNING.load(Ordering::SeqCst) {
+        return "error: No se puede editar el mapeo con una secuencia en curso".to_string();
+    }
+    let actor = if user.trim().is_empty() {
+        "ADMIN".to_string()
+    } else {
+        user.trim().to_string()
+    };
+    if let Err(e) = db::repo::variable_mappings_save(&items, &actor) {
+        return format!("error: {}", e);
+    }
+
+    // Las salidas lógicas del PLC alimentan el mapa de salidas de la secuencia.
+    let mut map = output_map::OutputMap::from_config(&get_config());
+    let list = items.get("items").unwrap_or(&items);
+    if let Some(list) = list.as_array() {
+        for item in list {
+            if item.get("source_type").and_then(|v| v.as_str()) != Some("PLC_Q") {
+                continue;
+            }
+            let (Some(key), Some(address)) = (
+                item.get("app_key").and_then(|v| v.as_str()),
+                item.get("plc_address").and_then(|v| v.as_str()),
+            ) else {
+                continue;
+            };
+            let key = key.trim();
+            if output_map::LOGICAL_OUTPUTS
+                .iter()
+                .any(|(known, _, _)| *known == key)
+            {
+                map.outputs
+                    .insert(key.to_string(), address.trim().to_string());
+            }
+        }
+    }
+
+    let stored = map.storage_json();
+    if let Err(e) = map.validate() {
+        let detail = format!(
+            "Mapeos guardados, pero el mapa de salidas no se actualizó: {}",
+            e
+        );
+        let _ = db::repo::log_add(
+            "WARN",
+            "PLC",
+            "variable_mappings_save",
+            Some(&detail),
+            None,
+            Some(&stored),
+            None,
+            None,
+            false,
+            None,
+        );
+        return format!("warning: {}", detail);
+    }
+
+    let config = get_config();
+    let version = calibration::next_version(
+        config
+            .get("output_map_version")
+            .and_then(|v| v.as_str())
+            .unwrap_or("0"),
+    );
+    let now = chrono::Local::now()
+        .format("%Y-%m-%d %H:%M:%S")
+        .to_string();
+    let result = set_config(serde_json::json!({
+        "output_map": stored,
+        "output_map_version": version.to_string(),
+        "output_map_updated_at": now,
+        "output_map_updated_by": actor,
+    }));
+    if result == "saved" {
+        let detail = format!(
+            "Mapeo de variables y mapa de salidas v{} guardados por {}",
+            version, actor
+        );
+        let _ = db::repo::log_add(
+            "INFO",
+            "PLC",
+            "variable_mappings_save",
+            Some(&detail),
+            None,
+            Some(&stored),
+            None,
+            None,
+            true,
+            None,
+        );
+    }
+    result
+}
+
 // --- Flujo de lógica restringido ---
 
 fn require_admin(user: &str) -> Result<(), String> {
@@ -1230,6 +1337,85 @@ fn plc_test_component(component: String, voltage: f64) -> serde_json::Value {
             Err(e) => serde_json::json!({ "component": name, "value": 0.0, "error": e }),
         },
         Err(e) => serde_json::json!({ "component": name, "value": 0.0, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn plc_manual_output(key: String, value: bool) -> serde_json::Value {
+    if TEST_RUNNING.load(Ordering::SeqCst) {
+        return serde_json::json!({ "error": "No se puede activar una salida con una secuencia en curso" });
+    }
+    let config = get_config();
+    if !config_flag("plc_enabled") {
+        return serde_json::json!({ "error": "PLC no habilitado" });
+    }
+    let map = output_map::OutputMap::from_config(&config);
+    let q = match map.q(&key) {
+        Ok(q) => q.to_string(),
+        Err(e) => return serde_json::json!({ "error": e }),
+    };
+    let cfg = plc::config_from(&config);
+    match plc::connect(&cfg, 1500) {
+        Ok(mut c) => {
+            if value {
+                let nc = config
+                    .get("estop_nc")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("1")
+                    != "0";
+                match plc::read_bridge(&mut c) {
+                    Ok(bridge) => {
+                        let raw = bridge.get("estop").and_then(|v| v.as_bool()).unwrap_or(false);
+                        let active = if nc { !raw } else { raw };
+                        if active {
+                            return serde_json::json!({ "error": "Paro de emergencia activo; salida no energizada" });
+                        }
+                    }
+                    Err(e) => {
+                        return serde_json::json!({ "error": format!("No se pudo verificar el paro: {}", e) });
+                    }
+                }
+            }
+            match plc::write_bridge_output(&mut c, &q, value) {
+                Ok(_) => {
+                    let _ = db::repo::log_add(
+                        "INFO", "PLC", "manual_output",
+                        Some(&format!("{} ({}) = {}", key, q, value)),
+                        None, None, None, None, true, None,
+                    );
+                    serde_json::json!({ "ok": true, "key": key, "q": q, "value": value })
+                }
+                Err(e) => serde_json::json!({ "error": format!("{}: {}", q, e) }),
+            }
+        }
+        Err(e) => serde_json::json!({ "error": e }),
+    }
+}
+
+#[tauri::command]
+fn plc_manual_all_off() -> serde_json::Value {
+    if TEST_RUNNING.load(Ordering::SeqCst) {
+        return serde_json::json!({ "error": "No se puede apagar manualmente con una secuencia en curso" });
+    }
+    let config = get_config();
+    if !config_flag("plc_enabled") {
+        return serde_json::json!({ "error": "PLC no habilitado" });
+    }
+    let map = output_map::OutputMap::from_config(&config);
+    let mut addresses = map.all_addresses();
+    addresses.extend(output_map::OutputMap::defaults().all_addresses());
+    addresses.sort();
+    addresses.dedup();
+    let cfg = plc::config_from(&config);
+    match plc::connect(&cfg, 1500) {
+        Ok(mut c) => {
+            let values: Vec<(&str, bool)> = addresses.iter().map(|q| (q.as_str(), false)).collect();
+            match plc::write_bridge_outputs(&mut c, &values) {
+                Ok(_) => serde_json::json!({ "ok": true, "count": addresses.len() }),
+                Err(e) => serde_json::json!({ "error": e }),
+            }
+        }
+        Err(e) => serde_json::json!({ "error": e }),
     }
 }
 
@@ -2378,6 +2564,8 @@ fn main() {
             plc_io_status,
             device_snapshot,
             plc_io_write,
+            plc_manual_output,
+            plc_manual_all_off,
             plc_send_recipe,
             plc_start,
             plc_stop,
@@ -2387,6 +2575,8 @@ fn main() {
             calibration_save,
             output_map_get,
             output_map_save,
+            variable_mappings_get,
+            variable_mappings_save,
             logic_flow_get,
             logic_flow_save_draft,
             logic_flow_publish,

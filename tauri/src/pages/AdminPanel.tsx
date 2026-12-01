@@ -7,13 +7,14 @@ import { relaunch } from '@tauri-apps/plugin-process';
 import { LabelEditor, LObj, objsToTemplate, templateToObjs } from '../components/LabelEditor';
 import { askConfirm, notify } from '../components/Feedback';
 import { SafetyNote } from '../components/SafetyNote';
+import { AppVariableMap } from '../components/AppVariableMap';
 
-const TABS = ['Usuarios', 'Recetas', 'PLC', 'Calibración', 'Salidas', 'Hipot', 'BD', 'Etiquetas', 'Logs', 'IO', 'Manual', 'Sistema'] as const;
+const TABS = ['Usuarios', 'Recetas', 'PLC', 'Calibración', 'Salidas', 'Mapeo', 'Hipot', 'BD', 'Etiquetas', 'Logs', 'IO', 'Manual', 'Sistema'] as const;
 type Tab = (typeof TABS)[number];
 
 const NAV_GROUPS: { label: string; tabs: Tab[] }[] = [
   { label: 'Operación', tabs: ['Recetas', 'Etiquetas'] },
-  { label: 'Hardware', tabs: ['PLC', 'Calibración', 'Salidas', 'IO', 'Hipot', 'Manual'] },
+  { label: 'Hardware', tabs: ['PLC', 'Calibración', 'Salidas', 'Mapeo', 'IO', 'Hipot', 'Manual'] },
   { label: 'Datos', tabs: ['BD'] },
   { label: 'Sistema', tabs: ['Usuarios', 'Logs', 'Sistema'] },
 ];
@@ -95,6 +96,7 @@ export function AdminPanel({ onBack, adminBatch }: { onBack: () => void; adminBa
           {tab === 'PLC' && <PlcTab />}
           {tab === 'Calibración' && <CalibrationTab adminBatch={adminBatch} />}
           {tab === 'Salidas' && <OutputMapTab adminBatch={adminBatch} />}
+          {tab === 'Mapeo' && <MappingTab adminBatch={adminBatch} />}
           {tab === 'Hipot' && <HipotTab />}
           {tab === 'BD' && <DbTab />}
           {tab === 'Etiquetas' && <LabelsTab />}
@@ -494,12 +496,19 @@ function PlcTab() {
   };
 
   const seedBridgeTags = async () => {
-    if (!await askConfirm('¿Agregar las variables del PLC puente DB100? Se omiten las que ya existan por nombre.')) return;
+    if (!await askConfirm('¿Cargar variables BYTE del PLC puente DB100? Se reemplazan las variables automáticas viejas DB100_*_* tipo WORD.')) return;
+    const legacyNames = new Set([
+      'DB100_IB0_IB1', 'DB100_IB2_IB3', 'DB100_QB0_QB1', 'DB100_QB2_QB3',
+    ]);
     const bridgeTags = [
-      { name: 'DB100_IB0_IB1', db: 100, offset: 0, type: 'WORD', bit: 0 },
-      { name: 'DB100_IB2_IB3', db: 100, offset: 2, type: 'WORD', bit: 0 },
-      { name: 'DB100_QB0_QB1', db: 100, offset: 4, type: 'WORD', bit: 0 },
-      { name: 'DB100_QB2_QB3', db: 100, offset: 6, type: 'WORD', bit: 0 },
+      { name: 'DB100_IB0', db: 100, offset: 0, type: 'BYTE', bit: 0 },
+      { name: 'DB100_IB1', db: 100, offset: 1, type: 'BYTE', bit: 0 },
+      { name: 'DB100_IB2', db: 100, offset: 2, type: 'BYTE', bit: 0 },
+      { name: 'DB100_IB3', db: 100, offset: 3, type: 'BYTE', bit: 0 },
+      { name: 'DB100_QB0', db: 100, offset: 4, type: 'BYTE', bit: 0 },
+      { name: 'DB100_QB1', db: 100, offset: 5, type: 'BYTE', bit: 0 },
+      { name: 'DB100_QB2', db: 100, offset: 6, type: 'BYTE', bit: 0 },
+      { name: 'DB100_QB3', db: 100, offset: 7, type: 'BYTE', bit: 0 },
       { name: 'DB100_IW100', db: 100, offset: 8, type: 'INT', bit: 0 },
       { name: 'DB100_IW102', db: 100, offset: 10, type: 'INT', bit: 0 },
       { name: 'DB100_IW104', db: 100, offset: 12, type: 'INT', bit: 0 },
@@ -509,6 +518,11 @@ function PlcTab() {
     const existing = new Set(tags.map((t: any) => String(t.name)));
     let added = 0;
     try {
+      for (const t of tags) {
+        if (legacyNames.has(String(t.name))) {
+          await invoke('plc_tags_delete', { id: t.id });
+        }
+      }
       for (const t of bridgeTags) {
         if (existing.has(t.name)) continue;
         await invoke('plc_tags_add', {
@@ -518,9 +532,10 @@ function PlcTab() {
           dataType: t.type,
           bit: t.bit,
         });
+        existing.add(t.name);
         added++;
       }
-      setMsg(added ? `Variables DB100 agregadas: ${added}` : 'Las variables DB100 ya existen');
+      setMsg(added ? `Variables DB100 BYTE agregadas: ${added}` : 'Las variables DB100 ya existen');
       loadTags();
     } catch (e: any) {
       setMsg(`Error al agregar variables DB100: ${String(e?.message ?? e)}`);
@@ -757,9 +772,21 @@ function TagForm({ onDone }: { onDone: () => void }) {
         <select className="input" value={f.type} onChange={e => setF({ ...f, type: e.target.value })} style={{ flex: '1 1 90px' }}>
           <option value="REAL">REAL (Float)</option>
           <option value="WORD">WORD / INT</option>
+          <option value="BYTE">BYTE</option>
           <option value="BOOL">BOOL</option>
         </select>
         <button className="btn primary" onClick={submit}>Agregar Variable</button>
+      </div>
+    </div>
+  );
+}
+
+function MappingTab({ adminBatch }: { adminBatch?: string }) {
+  return (
+    <div style={{ minWidth: 0 }}>
+      <h2 style={{ margin: '0 0 10px 0', fontSize: 16 }}>Mapeo app ↔ PLC / Hipot</h2>
+      <div className="card">
+        <AppVariableMap editable adminBatch={adminBatch} />
       </div>
     </div>
   );
@@ -922,13 +949,14 @@ function CalibrationTab({ adminBatch }: { adminBatch?: string }) {
           raw_high: ADC_FULL_SCALE,
           eng_high: meta.full,
           unit: meta.unit,
-          low_set: false,
-          high_set: false,
+          enabled: true,
+          low_set: true,
+          high_set: true,
         };
       }
       return { ...prev, channels };
     });
-    setMsg('Valores estándar aplicados: crudo 0–27648. Capture la señal real de cada punto para validar.');
+    setMsg('Valores estándar aplicados: crudo 0–27648. Son nominales de banco; guarde y ajuste con la señal real.');
   };
 
   const save = async () => {

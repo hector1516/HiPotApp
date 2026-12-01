@@ -166,7 +166,7 @@ fn insert_recipe(
             "INSERT INTO recipes \
              (name, model, [type], product, voltage_levels, is_active, created_at, updated_at, \
               modified_by, hipot_voltage, hipot_current_max, hipot_time) \
-             VALUES ({}, {}, {}, {}, {}, 1, {}, {}, 'SEED', NULL, NULL, 10)",
+             VALUES ({}, {}, {}, {}, {}, 1, {}, {}, 'SEED', 1500, 5, 10)",
             sql_text(seed.name),
             sql_text(seed.model),
             sql_text("current_consumption"),
@@ -191,7 +191,10 @@ fn update_recipe(
         conn,
         &format!(
             "UPDATE recipes SET name = {}, product = {}, voltage_levels = {}, \
-             updated_at = {}, modified_by = 'SEED', hipot_time = COALESCE(hipot_time, 10) WHERE id = {}",
+             updated_at = {}, modified_by = 'SEED', \
+             hipot_voltage = COALESCE(hipot_voltage, 1500), \
+             hipot_current_max = COALESCE(hipot_current_max, 5), \
+             hipot_time = COALESCE(hipot_time, 10) WHERE id = {}",
             sql_text(seed.name),
             sql_text(seed.product),
             sql_text(&voltage_levels),

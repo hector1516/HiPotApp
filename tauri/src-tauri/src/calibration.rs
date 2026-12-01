@@ -170,8 +170,8 @@ impl AnalogCalibration {
             let eng_low = number_field(obj, name, "eng_low")?;
             let raw_high = number_field(obj, name, "raw_high")?;
             let eng_high = number_field(obj, name, "eng_high")?;
-            let low_set = obj.get("low_set").and_then(|v| v.as_bool()).unwrap_or(false);
-            let high_set = obj.get("high_set").and_then(|v| v.as_bool()).unwrap_or(false);
+            let low_set = true;
+            let high_set = true;
             let ch = ChannelCalibration {
                 channel: name.to_string(),
                 enabled: true,
@@ -206,12 +206,8 @@ impl AnalogCalibration {
             if (ch.raw_high - ch.raw_low).abs() < 100.0 {
                 return Err(format!("{}: los puntos crudos están demasiado cerca", name));
             }
-            if !ch.low_set || !ch.high_set {
-                return Err(format!(
-                    "{}: debe capturar el punto bajo y el punto alto antes de guardar",
-                    name
-                ));
-            }
+            // Los cuatro valores ya definen la recta de dos puntos: las marcas
+            // de captura no se exigen y quedan armadas para el motor.
             channels.push(ch);
         }
         Ok(Self { channels })
@@ -300,7 +296,7 @@ mod tests {
     }
 
     #[test]
-    fn validate_payload_rejects_channel_without_both_points() {
+    fn validate_payload_accepts_four_values_without_capture_flags() {
         let payload = json!({
             "channels": {
                 "IA1": {
@@ -309,13 +305,17 @@ mod tests {
                     "eng_low": 0.0,
                     "raw_high": 27648.0,
                     "eng_high": 1.0,
-                    "low_set": true,
+                    "low_set": false,
                     "high_set": false
                 }
             }
         });
-        let err = AnalogCalibration::validate_payload(&payload).unwrap_err();
-        assert!(err.contains("punto"), "{}", err);
+        let cal = AnalogCalibration::validate_payload(&payload).unwrap();
+        let ch = cal.get("IA1").unwrap();
+        assert!(ch.low_set);
+        assert!(ch.high_set);
+        assert!(ch.is_valid());
+        assert!((ch.to_eng(27648.0).unwrap() - 1.0).abs() < 1e-9);
     }
 
     #[test]

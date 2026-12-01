@@ -206,6 +206,24 @@ CREATE TABLE IF NOT EXISTS plc_tags (
     unit TEXT
 );
 
+CREATE TABLE IF NOT EXISTS variable_mappings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    app_key TEXT UNIQUE NOT NULL,
+    device TEXT NOT NULL,
+    label TEXT,
+    description TEXT,
+    required INTEGER DEFAULT 1,
+    source_type TEXT,
+    plc_address TEXT,
+    data_type TEXT,
+    hipot_field TEXT,
+    direction TEXT,
+    unit TEXT,
+    enabled INTEGER DEFAULT 1,
+    updated_at TEXT,
+    updated_by TEXT
+);
+
 CREATE TABLE IF NOT EXISTS import_export_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     operation_type TEXT NOT NULL,

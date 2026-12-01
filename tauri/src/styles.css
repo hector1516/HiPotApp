@@ -1154,6 +1154,13 @@ table.grid tbody tr:hover { background: #f8fbff; }
 table.grid td { color: var(--text); }
 .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
 
+/* -------------------------------------------------------- variable mapping */
+
+.var-map-compact table.grid th,
+.var-map-compact table.grid td { padding: 6px 8px; }
+.var-map-compact table.grid th { font-size: 10px; }
+.var-map-compact table.grid td b { font-size: 12px; }
+
 /* ---------------------------------------------------------------- stepper */
 
 .stepdot {

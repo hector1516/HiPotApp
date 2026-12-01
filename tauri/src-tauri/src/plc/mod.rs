@@ -146,6 +146,17 @@ pub fn write_word(c: &mut PlcClient, db: i32, start: i32, value: u16) -> Result<
     c.ag_write(db, start, 2, &mut buf).map_err(|e| e.to_string())
 }
 
+pub fn read_byte(c: &mut PlcClient, db: i32, start: i32) -> Result<u8, String> {
+    let mut buf = vec![0u8; 1];
+    c.ag_read(db, start, 1, &mut buf).map_err(|e| e.to_string())?;
+    Ok(buf[0])
+}
+
+pub fn write_byte(c: &mut PlcClient, db: i32, start: i32, value: u8) -> Result<(), String> {
+    let mut buf = vec![value];
+    c.ag_write(db, start, 1, &mut buf).map_err(|e| e.to_string())
+}
+
 pub fn read_bool(c: &mut PlcClient, db: i32, start: i32, bit: i32) -> Result<bool, String> {
     let mut buf = vec![0u8; 1];
     c.ag_read(db, start, 1, &mut buf).map_err(|e| e.to_string())?;
@@ -174,6 +185,7 @@ pub fn read_tag(
 ) -> Result<Value, String> {
     match data_type.to_uppercase().as_str() {
         "BOOL" => Ok(json!(read_bool(c, db, offset, bit)?)),
+        "BYTE" => Ok(json!(read_byte(c, db, offset)?)),
         "WORD" | "INT" => Ok(json!(read_word(c, db, offset)?)),
         "REAL" => Ok(json!(read_real(c, db, offset)?)),
         other => Err(format!("Tipo no soportado: {}", other)),
@@ -191,6 +203,13 @@ pub fn write_tag(
     match data_type.to_uppercase().as_str() {
         "BOOL" => write_bool(c, db, offset, value_as_bool(value), bit),
         "WORD" | "INT" => write_word(c, db, offset, value_as_i64(value) as u16),
+        "BYTE" => {
+            let n = value_as_i64(value);
+            if !(0..=255).contains(&n) {
+                return Err(format!("Valor BYTE fuera de rango 0–255: {}", n));
+            }
+            write_byte(c, db, offset, n as u8)
+        }
         "REAL" => write_real(c, db, offset, value_as_f64(value)),
         other => Err(format!("Tipo no soportado: {}", other)),
     }

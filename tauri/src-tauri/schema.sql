@@ -73,6 +73,28 @@ CREATE TABLE plc_tags (
 
 ;
 
+CREATE TABLE variable_mappings (
+	id INTEGER NOT NULL IDENTITY,
+	app_key NVARCHAR(60) NOT NULL,
+	device NVARCHAR(10) NOT NULL,
+	label NVARCHAR(120) NULL,
+	description NVARCHAR(250) NULL,
+	required BIT NULL,
+	source_type NVARCHAR(20) NULL,
+	plc_address NVARCHAR(30) NULL,
+	data_type NVARCHAR(10) NULL,
+	hipot_field NVARCHAR(100) NULL,
+	direction NVARCHAR(10) NULL,
+	unit NVARCHAR(10) NULL,
+	enabled BIT NULL,
+	updated_at DATETIME NULL,
+	updated_by NVARCHAR(50) NULL,
+	PRIMARY KEY (id),
+	UNIQUE (app_key)
+)
+
+;
+
 
 CREATE TABLE recipes (
 	id INTEGER NOT NULL IDENTITY, 

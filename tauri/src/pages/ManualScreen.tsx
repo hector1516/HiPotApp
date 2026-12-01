@@ -6,6 +6,8 @@ import { SplitLayout } from '../components/SplitLayout';
 import { PageHeader } from '../components/PageHeader';
 import { SafetyNote } from '../components/SafetyNote';
 import { LiveHardwarePanel } from '../components/LiveHardwarePanel';
+import { AppVariableMap } from '../components/AppVariableMap';
+import { askConfirm } from '../components/Feedback';
 import { useDevices } from '../hooks/useDevices';
 
 type PendingAction = 'START' | 'STOP' | null;
@@ -21,6 +23,9 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const [pending, setPending] = useState<PendingAction>(null);
   const [plcTags, setPlcTags] = useState<any[]>([]);
   const [plcTagsMsg, setPlcTagsMsg] = useState('');
+  const [outputMap, setOutputMap] = useState<Record<string, string>>({});
+  const [outputMeta, setOutputMeta] = useState<{ key: string; label: string }[]>([]);
+  const [outBusy, setOutBusy] = useState<string | null>(null);
   const devices = useDevices();
   const hipotStatus = devices.data.hipot ?? { connected: false };
 
@@ -41,6 +46,50 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     const id = window.setInterval(loadPlcTags, 5000);
     return () => window.clearInterval(id);
   }, []);
+
+  const loadOutputMap = () => {
+    invoke<any>('output_map_get')
+      .then(r => {
+        setOutputMap(r?.outputs ?? {});
+        setOutputMeta(Array.isArray(r?.logical_outputs) ? r.logical_outputs : []);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadOutputMap();
+  }, []);
+
+  const manualOutput = async (key: string, value: boolean) => {
+    if (value && !await askConfirm(`¿Energizar ${key}? Verifique que el área esté despejada.`)) return;
+    setOutBusy(key);
+    setErr('');
+    try {
+      const r = await invoke<any>('plc_manual_output', { key, value });
+      if (r?.error) throw new Error(r.error);
+      await devices.refresh();
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    } finally {
+      setOutBusy(null);
+    }
+  };
+
+  const allOutputsOff = async () => {
+    setOutBusy('ALL');
+    setErr('');
+    try {
+      const r = await invoke<any>('plc_manual_all_off');
+      if (r?.error) throw new Error(r.error);
+      await devices.refresh();
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    } finally {
+      setOutBusy(null);
+    }
+  };
+
+  const plcOutputs = (devices.data.plc?.outputs ?? {}) as Record<string, boolean>;
 
   useEffect(() => {
     invoke('plc_set_mode', { mode: 2 }).catch(() => {});
@@ -229,6 +278,51 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
           <SafetyNote compact />
         </div>
 
+        <div className="card" style={{ marginBottom: 12, minWidth: 0 }}>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+            <div>
+              <div className="rail-eyebrow" style={{ margin: 0 }}>Hardware manual</div>
+              <h3 style={{ margin: '2px 0 0 0' }}>Salidas app → PLC</h3>
+            </div>
+            <button className="btn danger sm" onClick={allOutputsOff} disabled={outBusy !== null}>
+              {outBusy === 'ALL' ? 'Apagando…' : 'Todo OFF'}
+            </button>
+          </div>
+          <div style={{ overflow: 'auto' }}>
+            <table className="grid" style={{ minWidth: 560 }}>
+              <thead>
+                <tr><th>Variable app</th><th>Salida PLC</th><th>Estado</th><th>Control</th></tr>
+              </thead>
+              <tbody>
+                {(outputMeta.length ? outputMeta : Object.keys(outputMap).map(key => ({ key, label: key }))).map(meta => {
+                  const q = outputMap[meta.key] ?? '—';
+                  const on = q !== '—' && plcOutputs[q] === true;
+                  const busy = outBusy === meta.key || outBusy === 'ALL';
+                  return (
+                    <tr key={meta.key}>
+                      <td><b>{meta.key}</b><div style={{ fontSize: 10, color: 'var(--muted)' }}>{meta.label}</div></td>
+                      <td className="mono">{q}</td>
+                      <td><span className={`pill ${on ? 'on' : 'off'}`}>{on ? 'ENERGIZADA' : 'APAGADA'}</span></td>
+                      <td>
+                        <div className="row" style={{ gap: 4 }}>
+                          <button className="btn sm ok" disabled={busy || on} onClick={() => manualOutput(meta.key, true)}>ON</button>
+                          <button className="btn sm" disabled={busy || !on} onClick={() => manualOutput(meta.key, false)}>OFF</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!outputMeta.length && !Object.keys(outputMap).length && (
+                  <tr><td colSpan={4} style={{ textAlign: 'center', color: 'var(--muted)' }}>Sin mapa de salidas. Revise Configuración → Salidas.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
+            Cada ON escribe la salida física del PLC. Use <b>Todo OFF</b> al terminar.
+          </div>
+        </div>
+
         <LiveHardwarePanel hardwareReady={hardwareReady} hipotStatus={hipotStatus} />
 
         <div className="card" style={{ marginTop: 12, minWidth: 0 }}>
@@ -275,6 +369,10 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
               </tbody>
             </table>
           </div>
+        </div>
+
+        <div className="card" style={{ marginTop: 12, minWidth: 0 }}>
+          <AppVariableMap compact />
         </div>
 
         {!recipe ? (

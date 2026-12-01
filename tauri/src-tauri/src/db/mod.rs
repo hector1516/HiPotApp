@@ -81,6 +81,7 @@ pub fn init() -> Result<(), String> {
         odbc_local::ensure_schema()?;
         seed_express()?;
         defaults::seed_express()?;
+        repo::variable_mappings_seed()?;
         let _ = repo::logs_prune(30, 5000);
         Ok(())
     })();

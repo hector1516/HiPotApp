@@ -5,6 +5,7 @@ import { Gauge } from '../components/Gauge';
 import { GaugeZoomModal, playGaugeTone, type ZoomGauge } from '../components/GaugeZoomModal';
 import { HipotStatus } from '../components/instruments/HipotStatus';
 import { PlcStatus } from '../components/instruments/PlcStatus';
+import { AppVariableMap } from '../components/AppVariableMap';
 import { mapHipotStatus, mapPlcStatus } from '../hardware/statusModels';
 import { useDevices } from '../hooks/useDevices';
 
@@ -331,6 +332,12 @@ export function LiveScreen({
           <div className="instrument-note">
             El PLC muestra conexión, DB100 y salidas reales. Modo CPU, LEDs, ciclo y diagnóstico
             quedan en N/D hasta integrar SZL. El Hipot usa el puerto serial único de la app.
+          </div>
+
+          <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
+            <div className="card">
+              <AppVariableMap compact />
+            </div>
           </div>
         </div>
       ) : (

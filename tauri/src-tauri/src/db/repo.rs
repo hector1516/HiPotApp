@@ -1155,6 +1155,506 @@ pub fn plc_tag_get(id: i64) -> Result<Value, String> {
     })
 }
 
+// ---------------------------------------------------------------- mapeo app <-> PLC/Hipot
+
+struct VariableMappingSeed {
+    app_key: &'static str,
+    device: &'static str,
+    label: &'static str,
+    description: &'static str,
+    source_type: &'static str,
+    plc_address: Option<&'static str>,
+    data_type: Option<&'static str>,
+    hipot_field: Option<&'static str>,
+    direction: &'static str,
+    unit: Option<&'static str>,
+}
+
+/// Variables confirmadas de la app. El orden define el `id` de siembra.
+const VARIABLE_MAPPINGS: &[VariableMappingSeed] = &[
+    VariableMappingSeed {
+        app_key: "KM2_120",
+        device: "PLC",
+        label: "KM2 · 120 V",
+        description: "Contactor KM2 para la prueba a 120 V",
+        source_type: "PLC_Q",
+        plc_address: Some("Q0.0"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "WRITE",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "KM1_220",
+        device: "PLC",
+        label: "KM1 · 220 V",
+        description: "Contactor KM1 para la prueba a 220 V",
+        source_type: "PLC_Q",
+        plc_address: Some("Q0.1"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "WRITE",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "RANGE_20A",
+        device: "PLC",
+        label: "Rango 0–20 A",
+        description: "Selección de rango de corriente 0–20 A",
+        source_type: "PLC_Q",
+        plc_address: Some("Q0.2"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "WRITE",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "RANGE_1A",
+        device: "PLC",
+        label: "Rango 0–1 A",
+        description: "Selección de rango de corriente 0–1 A",
+        source_type: "PLC_Q",
+        plc_address: Some("Q0.3"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "WRITE",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "RANGE_10A",
+        device: "PLC",
+        label: "Rango 0–10 A",
+        description: "Selección de rango de corriente 0–10 A",
+        source_type: "PLC_Q",
+        plc_address: Some("Q0.4"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "WRITE",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "FAN",
+        device: "PLC",
+        label: "Ventilador",
+        description: "Salida del ventilador",
+        source_type: "PLC_Q",
+        plc_address: Some("Q0.5"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "WRITE",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "LIGHT",
+        device: "PLC",
+        label: "Luz",
+        description: "Salida de iluminación",
+        source_type: "PLC_Q",
+        plc_address: Some("Q0.6"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "WRITE",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "FRAME",
+        device: "PLC",
+        label: "Chasis (FRAME)",
+        description: "Salida de chasis",
+        source_type: "PLC_Q",
+        plc_address: Some("Q0.7"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "WRITE",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "DOOR",
+        device: "PLC",
+        label: "Puerta (DOOR)",
+        description: "Salida de puerta",
+        source_type: "PLC_Q",
+        plc_address: Some("Q1.0"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "WRITE",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "DRAIN",
+        device: "PLC",
+        label: "Drenaje (DRAIN)",
+        description: "Salida de drenaje",
+        source_type: "PLC_Q",
+        plc_address: Some("Q1.1"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "WRITE",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "HEATERS",
+        device: "PLC",
+        label: "Calefactores / deshielo",
+        description: "Salida de calefactores y deshielo",
+        source_type: "PLC_Q",
+        plc_address: Some("Q2.0"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "WRITE",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "ESTOP",
+        device: "PLC",
+        label: "Paro de emergencia",
+        description: "Entrada del paro de emergencia",
+        source_type: "PLC_I",
+        plc_address: Some("I0.0"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "KM1_FEEDBACK",
+        device: "PLC",
+        label: "Retroalimentación KM1",
+        description: "Confirmación del contactor KM1",
+        source_type: "PLC_I",
+        plc_address: Some("I0.1"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "KM2_FEEDBACK",
+        device: "PLC",
+        label: "Retroalimentación KM2",
+        description: "Confirmación del contactor KM2",
+        source_type: "PLC_I",
+        plc_address: Some("I0.2"),
+        data_type: Some("BOOL"),
+        hipot_field: None,
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "IA1",
+        device: "PLC",
+        label: "IA1 · corriente",
+        description: "Entrada analógica IA1 en DB100.DBW8",
+        source_type: "PLC_AI",
+        plc_address: Some("DB100.DBW8"),
+        data_type: Some("INT"),
+        hipot_field: None,
+        direction: "READ",
+        unit: Some("A"),
+    },
+    VariableMappingSeed {
+        app_key: "IA2",
+        device: "PLC",
+        label: "IA2 · corriente",
+        description: "Entrada analógica IA2 en DB100.DBW10",
+        source_type: "PLC_AI",
+        plc_address: Some("DB100.DBW10"),
+        data_type: Some("INT"),
+        hipot_field: None,
+        direction: "READ",
+        unit: Some("A"),
+    },
+    VariableMappingSeed {
+        app_key: "IA3",
+        device: "PLC",
+        label: "IA3 · corriente",
+        description: "Entrada analógica IA3 en DB100.DBW12",
+        source_type: "PLC_AI",
+        plc_address: Some("DB100.DBW12"),
+        data_type: Some("INT"),
+        hipot_field: None,
+        direction: "READ",
+        unit: Some("A"),
+    },
+    VariableMappingSeed {
+        app_key: "IA4",
+        device: "PLC",
+        label: "IA4 · voltaje",
+        description: "Entrada analógica IA4 en DB100.DBW14",
+        source_type: "PLC_AI",
+        plc_address: Some("DB100.DBW14"),
+        data_type: Some("INT"),
+        hipot_field: None,
+        direction: "READ",
+        unit: Some("V"),
+    },
+    VariableMappingSeed {
+        app_key: "HIPOT_CONNECTED",
+        device: "HIPOT",
+        label: "Hipot conectado",
+        description: "Indica si el Hipot está conectado",
+        source_type: "HIPOT_FIELD",
+        plc_address: None,
+        data_type: None,
+        hipot_field: Some("connected"),
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "HIPOT_PORT",
+        device: "HIPOT",
+        label: "Puerto Hipot",
+        description: "Puerto serie configurado para el Hipot",
+        source_type: "CONFIG",
+        plc_address: None,
+        data_type: None,
+        hipot_field: Some("port"),
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "HIPOT_BAUD",
+        device: "HIPOT",
+        label: "Baudios Hipot",
+        description: "Velocidad serie configurada para el Hipot",
+        source_type: "CONFIG",
+        plc_address: None,
+        data_type: None,
+        hipot_field: Some("baud"),
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "HIPOT_STATUS",
+        device: "HIPOT",
+        label: "Estado Hipot",
+        description: "Estado reportado por el Hipot",
+        source_type: "HIPOT_FIELD",
+        plc_address: None,
+        data_type: None,
+        hipot_field: Some("status"),
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "HIPOT_TYPE",
+        device: "HIPOT",
+        label: "Tipo de prueba",
+        description: "Tipo de prueba en curso en el Hipot",
+        source_type: "HIPOT_FIELD",
+        plc_address: None,
+        data_type: None,
+        hipot_field: Some("test_type"),
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "HIPOT_STEP",
+        device: "HIPOT",
+        label: "Paso de prueba",
+        description: "Paso actual de la prueba del Hipot",
+        source_type: "HIPOT_FIELD",
+        plc_address: None,
+        data_type: None,
+        hipot_field: Some("step"),
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "HIPOT_VOLTAGE",
+        device: "HIPOT",
+        label: "Voltaje Hipot",
+        description: "Voltaje aplicado por el Hipot",
+        source_type: "HIPOT_FIELD",
+        plc_address: None,
+        data_type: None,
+        hipot_field: Some("voltage"),
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "HIPOT_CURRENT",
+        device: "HIPOT",
+        label: "Corriente Hipot",
+        description: "Corriente medida por el Hipot",
+        source_type: "HIPOT_FIELD",
+        plc_address: None,
+        data_type: None,
+        hipot_field: Some("current"),
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "HIPOT_DURATION",
+        device: "HIPOT",
+        label: "Duración Hipot",
+        description: "Duración de la prueba del Hipot",
+        source_type: "HIPOT_FIELD",
+        plc_address: None,
+        data_type: None,
+        hipot_field: Some("duration"),
+        direction: "READ",
+        unit: None,
+    },
+    VariableMappingSeed {
+        app_key: "HIPOT_PASS",
+        device: "HIPOT",
+        label: "Resultado PASS",
+        description: "Resultado de la prueba del Hipot",
+        source_type: "HIPOT_FIELD",
+        plc_address: None,
+        data_type: None,
+        hipot_field: Some("pass"),
+        direction: "READ",
+        unit: None,
+    },
+];
+
+/// Inserta los mapeos faltantes por `app_key`. Nunca sobrescribe ediciones.
+pub fn variable_mappings_seed() -> Result<(), String> {
+    with_transaction(|conn| {
+        for m in VARIABLE_MAPPINGS {
+            execute(
+                conn,
+                &format!(
+                    "IF NOT EXISTS (SELECT 1 FROM variable_mappings WHERE app_key = {key}) \
+                     INSERT INTO variable_mappings \
+                     (app_key, device, label, description, required, source_type, plc_address, \
+                      data_type, hipot_field, direction, unit, enabled) \
+                     VALUES ({key}, {device}, {label}, {description}, 1, {source_type}, \
+                             {plc_address}, {data_type}, {hipot_field}, {direction}, {unit}, 1)",
+                    key = sql_text(m.app_key),
+                    device = sql_text(m.device),
+                    label = sql_text(m.label),
+                    description = sql_text(m.description),
+                    source_type = sql_text(m.source_type),
+                    plc_address = sql_opt(m.plc_address),
+                    data_type = sql_opt(m.data_type),
+                    hipot_field = sql_opt(m.hipot_field),
+                    direction = sql_text(m.direction),
+                    unit = sql_opt(m.unit),
+                ),
+            )?;
+        }
+        Ok(())
+    })
+}
+
+pub fn variable_mappings_list() -> Value {
+    let rows = with_connection(|conn| {
+        query_json(
+            conn,
+            "SELECT id, app_key, device, label, description, required, source_type, \
+             plc_address, data_type, hipot_field, direction, unit, enabled, updated_at, updated_by \
+             FROM variable_mappings ORDER BY id",
+        )
+    })
+    .unwrap_or_default();
+    Value::Array(rows)
+}
+
+/// Actualiza los mapeos existentes por `app_key`. Los campos ausentes en un
+/// elemento conservan el valor guardado.
+pub fn variable_mappings_save(items: &Value, user: &str) -> Result<(), String> {
+    let items = items
+        .get("items")
+        .unwrap_or(items)
+        .as_array()
+        .ok_or_else(|| "Los mapeos deben ser un arreglo".to_string())?;
+    if items.is_empty() {
+        return Ok(());
+    }
+    let now = sql_text(&chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string());
+    let actor = user.trim();
+    let actor = if actor.is_empty() { "ADMIN" } else { actor };
+    let actor = sql_text(actor);
+
+    with_transaction(|conn| {
+        for item in items {
+            let app_key = item
+                .get("app_key")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .ok_or_else(|| "Cada mapeo necesita app_key".to_string())?;
+            let existing = query_one(
+                conn,
+                &format!(
+                    "SELECT * FROM variable_mappings WHERE app_key = {}",
+                    sql_text(app_key)
+                ),
+            )?
+            .ok_or_else(|| format!("Mapeo desconocido: {}", app_key))?;
+
+            let text_of = |field: &str| -> String {
+                match item.get(field) {
+                    Some(value) => value.as_str().unwrap_or("").trim().to_string(),
+                    None => existing
+                        .get(field)
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string(),
+                }
+            };
+            let opt = |value: String| if value.is_empty() { None } else { Some(value) };
+            let flag = |field: &str, default: bool| -> bool {
+                match item.get(field) {
+                    Some(value) => value
+                        .as_bool()
+                        .or_else(|| value.as_i64().map(|n| n != 0))
+                        .unwrap_or(default),
+                    None => existing
+                        .get(field)
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(default),
+                }
+            };
+
+            let device = text_of("device");
+            let device = if device.is_empty() {
+                existing
+                    .get("device")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("PLC")
+                    .to_string()
+            } else {
+                device
+            };
+            let plc_address = opt(text_of("plc_address"));
+            let data_type = opt(text_of("data_type"));
+            let hipot_field = opt(text_of("hipot_field"));
+            let unit = opt(text_of("unit"));
+
+            execute(
+                conn,
+                &format!(
+                    "UPDATE variable_mappings SET device = {device}, label = {label}, \
+                     description = {description}, required = {required}, source_type = {source_type}, \
+                     plc_address = {plc_address}, data_type = {data_type}, hipot_field = {hipot_field}, \
+                     direction = {direction}, unit = {unit}, enabled = {enabled}, \
+                     updated_at = {now}, updated_by = {actor} WHERE app_key = {key}",
+                    device = sql_text(&device),
+                    label = sql_opt(opt(text_of("label")).as_deref()),
+                    description = sql_opt(opt(text_of("description")).as_deref()),
+                    required = sql_bool(flag("required", true)),
+                    source_type = sql_opt(opt(text_of("source_type")).as_deref()),
+                    plc_address = sql_opt(plc_address.as_deref()),
+                    data_type = sql_opt(data_type.as_deref()),
+                    hipot_field = sql_opt(hipot_field.as_deref()),
+                    direction = sql_opt(opt(text_of("direction")).as_deref()),
+                    unit = sql_opt(unit.as_deref()),
+                    enabled = sql_bool(flag("enabled", true)),
+                    now = now,
+                    actor = actor,
+                    key = sql_text(app_key),
+                ),
+            )?;
+        }
+        Ok(())
+    })
+}
+
 // ---------------------------------------------------------------- barcode
 
 pub fn barcode_scan(
