@@ -261,8 +261,8 @@ function RecipesTab({adminBatch}:{adminBatch?:string}){
     await invoke('delete_recipe', { id: r.id }); setMsg(`Borrada ${r.model}`); load();
   };
   const doDup=async(r:any)=>{
-    const model=prompt(`Modelo para la copia de ${r.model}:`, `${r.model}-COPIA`);
-    if(!model) return;
+    const model=`${r.model}-COPIA`;
+    if(!await askConfirm(`Crear copia de ${r.model} como ${model}?`)) return;
     await invoke('duplicate_recipe', { id: r.id, newModel: model.toUpperCase() }); setMsg(`Duplicada como ${model.toUpperCase()}`); load();
   };
   const doSave=async()=>{
@@ -1603,6 +1603,12 @@ function SystemTab() {
               notify(`SQL Express: ${r}`, 'ok');
             } catch (e: any) { notify('Error: ' + (e?.message || e), 'error'); }
           }}>Probar SQL Express</button>
+          <button className="btn" onClick={async () => {
+            try {
+              const r = await invoke<string>('db_backup');
+              notify(r.startsWith('error:') ? r : `Respaldo: ${r}`, r.startsWith('error:') ? 'error' : 'ok');
+            } catch (e: any) { notify('Error: ' + (e?.message || e), 'error'); }
+          }}>Respaldar BD</button>
           <button className="btn" onClick={async () => {
             try {
               const r = await invoke<any>('local_db_ensure_tables');

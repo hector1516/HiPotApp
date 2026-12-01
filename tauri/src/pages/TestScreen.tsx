@@ -4,20 +4,21 @@ import { Gauge } from '../components/Gauge';
 import { SplitLayout } from '../components/SplitLayout';
 import { PageHeader } from '../components/PageHeader';
 import { SafetyNote } from '../components/SafetyNote';
-import { usePLC } from '../hooks/usePLC';
-import { useHipot } from '../hooks/useHipot';
+import { useDevices } from '../hooks/useDevices';
 
-export function TestScreen({ phase, recipe, values, limits, onStop, hardwareReady = true }: {
+export function TestScreen({ phase, recipe, values, limits, onStop, hardwareReady = true, aborting = false }: {
   phase: 'PLC_RUNNING' | 'HIPOT_RUNNING';
   recipe: any;
   values: Record<string, number>;
   limits: Record<string, { min: number; max: number }>;
   onStop: () => void;
   hardwareReady?: boolean;
+  aborting?: boolean;
 }) {
   const [secs, setSecs] = useState(0);
-  const plc = usePLC(hardwareReady);
-  const hipot = useHipot(hardwareReady);
+  const devices = useDevices();
+  const plc = devices.data.plc ?? {};
+  const hipot = devices.data.hipot ?? {};
 
   useEffect(() => {
     const id = setInterval(() => setSecs(s => s + 1), 1000);
@@ -80,11 +81,11 @@ export function TestScreen({ phase, recipe, values, limits, onStop, hardwareRead
       </div>
 
       <div className="rail-actions">
-        <button className="btn danger" style={{ width: '100%' }} onClick={onStop}>
-          Parar prueba
+        <button className="btn danger" style={{ width: '100%' }} onClick={onStop} disabled={aborting}>
+          {aborting ? 'Abortando…' : 'Parar prueba'}
         </button>
         <div className="rail-status" style={{ fontSize: 11, color: 'var(--on-rail-muted)' }}>
-          <span>El hardware mide un componente a la vez.</span>
+          <span>{aborting ? 'Apagando salidas y enviando RESET al Hipot.' : 'El hardware mide un componente a la vez.'}</span>
         </div>
       </div>
     </>

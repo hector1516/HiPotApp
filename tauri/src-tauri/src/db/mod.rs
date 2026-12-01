@@ -7,6 +7,7 @@
 pub mod config;
 pub mod defaults;
 pub mod odbc_local;
+pub mod outbox;
 pub mod paths;
 pub mod repo;
 pub mod schema;

@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Gauge } from '../components/Gauge';
 import { GaugeZoomModal, playGaugeTone, type ZoomGauge } from '../components/GaugeZoomModal';
-import { useHipot } from '../hooks/useHipot';
+import { useDevices } from '../hooks/useDevices';
 
 type IoData = {
   connected?: boolean;
@@ -81,19 +81,24 @@ export function LiveScreen({
   onBack,
   hardwareReady = true,
   phase = 'IDLE',
+  limits = {},
+  values: lastValues = {},
 }: {
   onBack: () => void;
   hardwareReady?: boolean;
   phase?: string;
+  limits?: Record<string, { min: number; max: number }>;
+  values?: Record<string, number>;
 }) {
-  const hipot = useHipot(hardwareReady);
-  const [io, setIo] = useState<IoData | null>(null);
-  const [results, setResults] = useState<ResultData>({});
-  const [raw, setRaw] = useState<any>(null);
+  const devices = useDevices();
+  const io = devices.data.plc as IoData | null;
+  const raw = devices.data.raw;
+  const hipot = devices.data.hipot ?? {};
+  const hipotLive = devices.data.hipot_live ?? {};
+  const results: ResultData = {};
+  const last = devices.data.timestamp;
   const [zoom, setZoom] = useState<ZoomTarget | null>(null);
-  const [hipotLive, setHipotLive] = useState<any>({});
   const [printer, setPrinter] = useState<any>({});
-  const [last, setLast] = useState('');
   const [pcValues, setPcValues] = useState<Record<string, number>>({});
   const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight });
 
@@ -124,66 +129,13 @@ export function LiveScreen({
     };
   }, []);
 
-  useEffect(() => {
-    if (!hardwareReady) return;
-    let stopped = false;
-    let busy = false;
-    const tick = async () => {
-      if (busy) return;
-      busy = true;
-      const [ioRes, resultRes, rawRes] = await Promise.allSettled([
-        invoke<IoData>('plc_io_status'),
-        invoke<ResultData>('plc_read_results'),
-        invoke<any>('plc_raw_monitor'),
-      ]);
-      if (!stopped) {
-        if (ioRes.status === 'fulfilled') setIo(ioRes.value);
-        if (resultRes.status === 'fulfilled') setResults(resultRes.value || {});
-        if (rawRes.status === 'fulfilled') setRaw(rawRes.value || null);
-        setLast(new Date().toLocaleTimeString());
-      }
-      busy = false;
-    };
-    tick();
-    const id = window.setInterval(tick, 1800);
-    return () => {
-      stopped = true;
-      window.clearInterval(id);
-    };
-  }, [hardwareReady]);
-
-  // TD? es de solo lectura. No lo consultamos durante una prueba automática
-  // de Hipot para no interferir con la secuencia que ya está leyendo el equipo.
-  useEffect(() => {
-    if (!hardwareReady || !hipot.connected || phase === 'HIPOT_RUNNING') return;
-    let stopped = false;
-    let busy = false;
-    const tick = async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        const r = await invoke<any>('hipot_test', { action: 'STATUS' });
-        if (!stopped) setHipotLive(r?.parsed ?? {});
-      } catch {
-        // El Hipot puede no tener un último resultado; se mantiene el anterior.
-      }
-      busy = false;
-    };
-    tick();
-    const id = window.setInterval(tick, 2500);
-    return () => {
-      stopped = true;
-      window.clearInterval(id);
-    };
-  }, [hardwareReady, hipot.connected, phase]);
-
   const inputs = io?.inputs ?? {};
   const outputs = io?.outputs ?? {};
   const analog = io?.analog ?? {};
   const analogCalibrated = io?.analog_calibrated ?? {};
   const activeOutputs = Object.entries(outputs).filter(([, v]) => v).map(([k]) => k);
   const activeInputs = Object.entries(inputs).filter(([, v]) => v).map(([k]) => k);
-  const plcOk = io?.connected === true && io?.read_ok !== false;
+  const plcOk = !devices.error && io?.connected === true && io?.read_ok !== false;
   const hipotOk = hipot.connected === true;
   const plcDataReady = !!io && Object.keys(io.outputs ?? {}).length > 0;
   const resultDataReady = Object.keys(results).length > 0 && !results.error;
@@ -191,11 +143,11 @@ export function LiveScreen({
     (typeof hipotLive.raw === 'string' && hipotLive.raw.length > 0)
     || ['voltage', 'current', 'duration'].some(key => typeof hipotLive[key] === 'number')
   );
-  const componentDataReady = resultDataReady || Object.keys(pcValues).length > 0;
+  const componentDataReady = resultDataReady || Object.keys(pcValues).length > 0 || Object.keys(lastValues).length > 0;
 
   const analogReady = (key: string) =>
     plcOk && plcDataReady && analogCalibrated[key] === true && typeof analog[key] === 'number';
-  const componentValue = (name: string) => pcValues[name] ?? results[name];
+  const componentValue = (name: string) => pcValues[name] ?? lastValues[name] ?? results[name];
   const componentReady = (name: string) => componentDataReady && typeof componentValue(name) === 'number';
   const calibratedCount = ANALOG_GAUGES.filter(g => analogCalibrated[g.key] === true).length;
 
@@ -377,20 +329,23 @@ export function LiveScreen({
             <span className="pill">{phase === 'PLC_RUNNING' ? 'Midiendo' : componentDataReady ? 'Último ciclo' : 'En espera'}</span>
           </div>
           <div className="live-gauge-grid live-gauge-grid-3">
-            {COMPONENTS.map(name => (
-              <Gauge
-                key={name}
-                label={name}
-                value={Number(componentValue(name) ?? 0)}
-                min={0}
-                max={25}
-                unit="A"
-                size={componentSize}
-                unknown={!componentReady(name)}
-                flashOnChange
-                onClick={() => openZoom({ kind: 'component', key: name, label: name, min: 0, max: 25, unit: 'A' })}
-              />
-            ))}
+            {COMPONENTS.map(name => {
+              const lim = limits[name] ?? { min: 0, max: 25 };
+              return (
+                <Gauge
+                  key={name}
+                  label={name}
+                  value={Number(componentValue(name) ?? 0)}
+                  min={lim.min}
+                  max={lim.max}
+                  unit="A"
+                  size={componentSize}
+                  unknown={!componentReady(name)}
+                  flashOnChange
+                  onClick={() => openZoom({ kind: 'component', key: name, label: name, min: lim.min, max: lim.max, unit: 'A' })}
+                />
+              );
+            })}
           </div>
           <div className="live-divider" />
           <div className="live-inline-status">

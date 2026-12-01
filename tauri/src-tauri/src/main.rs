@@ -10,6 +10,7 @@ mod logic_flow;
 mod output_map;
 mod pc_engine;
 mod plc;
+mod runtime;
 
 use tauri::{Emitter, Manager};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,9 +22,11 @@ static TEST_RUNNING: AtomicBool = AtomicBool::new(false);
 struct TestRunningGuard;
 
 impl TestRunningGuard {
-    fn new() -> Self {
-        TEST_RUNNING.store(true, Ordering::SeqCst);
-        Self
+    fn new() -> Option<Self> {
+        TEST_RUNNING
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .ok()
+            .map(|_| Self)
     }
 }
 
@@ -225,6 +228,12 @@ fn calibration_get() -> serde_json::Value {
 
 #[tauri::command]
 fn calibration_save(payload: serde_json::Value, user: String) -> String {
+    if let Err(e) = require_admin(&user) {
+        return format!("error: {}", e);
+    }
+    if TEST_RUNNING.load(Ordering::SeqCst) {
+        return "error: No se puede calibrar con una secuencia en curso".to_string();
+    }
     let cal = match calibration::AnalogCalibration::validate_payload(&payload) {
         Ok(cal) => cal,
         Err(e) => return format!("error: {}", e),
@@ -323,6 +332,9 @@ fn output_map_get() -> serde_json::Value {
 
 #[tauri::command]
 fn output_map_save(payload: serde_json::Value, user: String) -> String {
+    if let Err(e) = require_admin(&user) {
+        return format!("error: {}", e);
+    }
     if TEST_RUNNING.load(Ordering::SeqCst) {
         return "error: No se puede editar el mapa con una secuencia en curso".to_string();
     }
@@ -372,6 +384,18 @@ fn output_map_save(payload: serde_json::Value, user: String) -> String {
 
 // --- Flujo de lógica restringido ---
 
+fn require_admin(user: &str) -> Result<(), String> {
+    if user.trim().eq_ignore_ascii_case("GODMODE") {
+        return Ok(());
+    }
+    let role = db::repo::user_role(user)?;
+    if role.eq_ignore_ascii_case("admin") {
+        Ok(())
+    } else {
+        Err(format!("El usuario {} no tiene rol de administrador", user.trim()))
+    }
+}
+
 fn config_text(config: &serde_json::Value, key: &str) -> String {
     config
         .get(key)
@@ -404,6 +428,9 @@ fn logic_flow_get() -> serde_json::Value {
 
 #[tauri::command]
 fn logic_flow_save_draft(payload: serde_json::Value, user: String) -> String {
+    if let Err(e) = require_admin(&user) {
+        return format!("error: {}", e);
+    }
     if TEST_RUNNING.load(Ordering::SeqCst) {
         return "error: No se puede editar la lógica con una secuencia en curso".to_string();
     }
@@ -447,6 +474,9 @@ fn logic_flow_save_draft(payload: serde_json::Value, user: String) -> String {
 
 #[tauri::command]
 fn logic_flow_publish(user: String) -> String {
+    if let Err(e) = require_admin(&user) {
+        return format!("error: {}", e);
+    }
     if TEST_RUNNING.load(Ordering::SeqCst) {
         return "error: No se puede publicar lógica con una secuencia en curso".to_string();
     }
@@ -495,6 +525,9 @@ fn logic_flow_publish(user: String) -> String {
 
 #[tauri::command]
 fn logic_flow_rollback(user: String) -> String {
+    if let Err(e) = require_admin(&user) {
+        return format!("error: {}", e);
+    }
     if TEST_RUNNING.load(Ordering::SeqCst) {
         return "error: No se puede revertir lógica con una secuencia en curso".to_string();
     }
@@ -907,6 +940,10 @@ fn plc_io_status() -> serde_json::Value {
                             "estop_raw".to_string(),
                             serde_json::json!(read_test.as_ref().ok()),
                         );
+                        obj.insert(
+                            "estop_configured".to_string(),
+                            serde_json::json!(read_test.as_ref().ok().copied()),
+                        );
                         if let Err(e) = &read_test {
                             obj.insert(
                                 "error".to_string(),
@@ -1005,6 +1042,113 @@ fn plc_read_results() -> serde_json::Value {
     }
 }
 
+/// Una sola consulta para toda la app: PLC, DB100, paro y Hipot.
+#[tauri::command]
+async fn device_snapshot() -> serde_json::Value {
+    match tauri::async_runtime::spawn_blocking(device_snapshot_blocking).await {
+        Ok(value) => value,
+        Err(e) => serde_json::json!({
+            "plc": { "connected": false, "error": format!("Snapshot: {}", e) },
+            "raw": null,
+            "hipot": { "connected": false },
+            "hipot_live": {},
+            "estop": { "active": false, "connected": false, "enabled": false, "raw": null, "inverted": true, "address": "DB100.DBX0.0" },
+            "test_running": TEST_RUNNING.load(Ordering::SeqCst),
+            "timestamp": "",
+        }),
+    }
+}
+
+fn device_snapshot_blocking() -> serde_json::Value {
+    let config = get_config();
+    let plc = plc_io_status();
+    let raw_estop = plc.get("estop_configured").and_then(|v| v.as_bool());
+    let nc = config
+        .get("estop_nc")
+        .and_then(|v| v.as_str())
+        .unwrap_or("1")
+        != "0";
+    let plc_enabled = plc
+        .get("enabled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let estop_active = if !plc_enabled {
+        false
+    } else {
+        match raw_estop {
+            Some(raw) => if nc { !raw } else { raw },
+            None => false,
+        }
+    };
+    if estop_active {
+        runtime::set_estop(true);
+    }
+    let estop = serde_json::json!({
+        "active": estop_active,
+        "connected": plc.get("connected").cloned().unwrap_or(serde_json::json!(false)),
+        "enabled": plc.get("enabled").cloned().unwrap_or(serde_json::json!(false)),
+        "raw": raw_estop,
+        "inverted": nc,
+        "address": plc.get("estop_address").cloned().unwrap_or(serde_json::json!("DB100.DBX0.0")),
+    });
+    let running = TEST_RUNNING.load(Ordering::SeqCst);
+    let hipot_cfg = hipot::config_from(&config);
+    let hipot_enabled = config_flag("hipot_enabled");
+    let hipot_res = if !running && hipot_enabled {
+        hipot_test("STATUS".to_string())
+    } else {
+        serde_json::json!({})
+    };
+    let hipot_live = hipot_res
+        .get("parsed")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
+    let hipot_connected = hipot_enabled
+        && (running || (hipot_res.get("error").is_none() && !hipot_live.as_object().map(|o| o.is_empty()).unwrap_or(true)));
+    let hipot = serde_json::json!({
+        "connected": hipot_connected,
+        "enabled": hipot_enabled,
+        "busy": running,
+        "port": hipot_cfg.port,
+        "baud": hipot_cfg.baud,
+        "ports": hipot::list_ports(),
+    });
+    let raw = serde_json::json!({
+        "DB100": {
+            "IB0": plc["raw_inputs"][0],
+            "IB1": plc["raw_inputs"][1],
+            "IB2": plc["raw_inputs"][2],
+            "IB3": plc["raw_inputs"][3],
+            "QB0": plc["raw_outputs"][0],
+            "QB1": plc["raw_outputs"][1],
+            "QB2": plc["raw_outputs"][2],
+            "QB3": plc["raw_outputs"][3],
+            "IW100": plc["raw_analog"][0],
+            "IW102": plc["raw_analog"][1],
+            "IW104": plc["raw_analog"][2],
+            "IW106": plc["raw_analog"][3],
+            "estop": raw_estop,
+        }
+    });
+    let plc_connected = plc
+        .get("connected")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    serde_json::json!({
+        "plc": plc,
+        "raw": raw,
+        "hipot": hipot,
+        "hipot_live": hipot_live,
+        "estop": estop,
+        "test_running": running,
+        "timestamp": if plc_connected {
+            chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
+        } else {
+            String::new()
+        },
+    })
+}
+
 #[tauri::command]
 fn plc_raw_monitor() -> serde_json::Value {
     if !config_flag("plc_enabled") {
@@ -1075,12 +1219,37 @@ fn plc_test_component(component: String, voltage: f64) -> serde_json::Value {
 
 #[tauri::command]
 fn plc_abort() -> String {
-    let cfg = plc_cfg();
+    runtime::request();
+    let config = get_config();
+    let map = output_map::OutputMap::from_config(&config);
+    let mut addresses = map.all_addresses();
+    addresses.extend(output_map::OutputMap::defaults().all_addresses());
+    addresses.sort();
+    addresses.dedup();
+
+    let cfg = plc::config_from(&config);
     match plc::connect(&cfg, 1500) {
         Ok(mut c) => {
             let _ = plc::stop(&mut c);
             let _ = plc::set_mode(&mut c, 1);
-            "OK".to_string()
+            let values: Vec<(&str, bool)> = addresses.iter().map(|q| (q.as_str(), false)).collect();
+            let first_error = plc::write_bridge_outputs(&mut c, &values).err();
+            let _ = db::repo::log_add(
+                "WARN",
+                "PLC",
+                "abort_outputs",
+                Some("Aborto solicitado; salidas DB100 apagadas"),
+                None,
+                None,
+                None,
+                None,
+                first_error.is_none(),
+                first_error.as_deref(),
+            );
+            match first_error {
+                Some(e) => format!("error: {}", e),
+                None => "OK".to_string(),
+            }
         }
         Err(e) => format!("error: {}", e),
     }
@@ -1203,6 +1372,7 @@ fn hipot_test(action: String) -> serde_json::Value {
 
 #[tauri::command]
 fn hipot_abort() -> serde_json::Value {
+    runtime::request();
     hipot_test("RESET".to_string())
 }
 
@@ -1218,14 +1388,63 @@ fn hipot_close() -> String {
 
 /// Ciclo real de producción: PLC -> Hipot -> guardar resultados.
 #[tauri::command]
-fn run_test_cycle(
+async fn run_test_cycle(
     app: tauri::AppHandle,
     execution_id: i64,
     recipe_id: i64,
     voltage: f64,
     components: serde_json::Value,
 ) -> serde_json::Value {
-    let _running = TestRunningGuard::new();
+    if runtime::is_requested() {
+        return cycle_error(execution_id, recipe_id, voltage, "Ciclo abortado antes de iniciar");
+    }
+    let Some(guard) = TestRunningGuard::new() else {
+        return cycle_error(execution_id, recipe_id, voltage, "Ya hay un ciclo en curso");
+    };
+    runtime::clear();
+    match tauri::async_runtime::spawn_blocking(move || {
+        let _running = guard;
+        run_test_cycle_blocking(app, execution_id, recipe_id, voltage, components)
+    })
+    .await
+    {
+        Ok(value) => value,
+        Err(e) => cycle_error(
+            execution_id,
+            recipe_id,
+            voltage,
+            &format!("Motor de secuencia terminó inesperadamente: {}", e),
+        ),
+    }
+}
+
+fn cycle_error(execution_id: i64, recipe_id: i64, voltage: f64, message: &str) -> serde_json::Value {
+    let result = serde_json::json!({
+        "execution_id": execution_id,
+        "recipe_id": recipe_id,
+        "voltage": voltage,
+        "plc": false,
+        "hipot": false,
+        "final": "BAD",
+        "values": {},
+        "plc_results": {},
+        "hipot_data": {},
+        "duration": 0.0,
+        "errors": [message],
+        "skipped_electrical": true,
+    });
+    let _ = db::outbox::save(execution_id, &result);
+    let _ = db::repo::set_final_status(execution_id, "BAD");
+    result
+}
+
+fn run_test_cycle_blocking(
+    app: tauri::AppHandle,
+    execution_id: i64,
+    recipe_id: i64,
+    voltage: f64,
+    components: serde_json::Value,
+) -> serde_json::Value {
     let started = std::time::Instant::now();
     let mut errors: Vec<String> = Vec::new();
     let mut hipot_parsed = serde_json::json!({});
@@ -1343,6 +1562,11 @@ fn run_test_cycle(
         }),
     );
 
+    if runtime::is_requested() && hipot_pass {
+        hipot_pass = false;
+        errors.push("Ciclo abortado por el operador o paro de emergencia".to_string());
+    }
+
     if !hipot_pass {
         let _ = app.emit(
             "logic-state",
@@ -1351,12 +1575,12 @@ fn run_test_cycle(
                 "label": "Ciclo terminado",
                 "status": "fail",
                 "pass": false,
-                "message": "Hipot no aprobado; no se energiza la prueba eléctrica",
+                "message": "Hipot no aprobado o ciclo abortado; no se energiza la prueba eléctrica",
             }),
         );
         let _ = db::repo::set_final_status(execution_id, "BAD");
         let duration = started.elapsed().as_secs_f64();
-        return serde_json::json!({
+        let result = serde_json::json!({
             "execution_id": execution_id,
             "recipe_id": recipe_id,
             "voltage": voltage,
@@ -1370,6 +1594,8 @@ fn run_test_cycle(
             "errors": errors,
             "skipped_electrical": true,
         });
+        let _ = db::outbox::save(execution_id, &result);
+        return result;
     }
 
     // --- Prueba eléctrica (solo si Hipot pasó) ---
@@ -1453,7 +1679,7 @@ fn run_test_cycle(
         }),
     );
 
-    serde_json::json!({
+    let result = serde_json::json!({
         "execution_id": execution_id,
         "recipe_id": recipe_id,
         "voltage": voltage,
@@ -1466,7 +1692,9 @@ fn run_test_cycle(
         "duration": duration,
         "errors": errors,
         "skipped_electrical": false,
-    })
+    });
+    let _ = db::outbox::save(execution_id, &result);
+    result
 }
 
 #[tauri::command]
@@ -1803,11 +2031,43 @@ fn user_update(uid: i64, username: Option<String>, role: Option<String>, is_acti
 
 // --- Executions (SQLite) ---
 #[tauri::command]
-fn start_execution(recipe_id: i64, operator_id: Option<i64>, batch: Option<String>, serial_number: Option<String>) -> i64 {
-    match db::repo::execution_start(recipe_id, operator_id, batch.as_deref(), serial_number.as_deref()) {
-        Ok(id) => id,
-        Err(e) => { eprintln!("[start_execution] {}", e); -1 }
+fn outbox_list() -> serde_json::Value {
+    db::outbox::list()
+}
+
+#[tauri::command]
+fn db_backup() -> String {
+    let cfg = db::odbc_local::config();
+    if cfg.use_sqlite {
+        return "error: la BD local está en SQLite".to_string();
     }
+    let dir = db::paths::app_dir().join("backups");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join(format!(
+        "HiPotDB_{}.bak",
+        chrono::Local::now().format("%Y%m%d_%H%M%S")
+    ));
+    let path_sql = path.to_string_lossy().replace('\'', "''");
+    let db_name = cfg.name.replace(']', "]]");
+    let sql = format!(
+        "BACKUP DATABASE [{}] TO DISK = N'{}' WITH INIT",
+        db_name, path_sql
+    );
+    match db::odbc_local::with_connection(|conn| db::odbc_local::execute(conn, &sql)) {
+        Ok(_) => path.display().to_string(),
+        Err(e) => format!("error: {}", e),
+    }
+}
+
+#[tauri::command]
+fn start_execution(
+    recipe_id: i64,
+    operator_id: Option<i64>,
+    batch: Option<String>,
+    serial_number: Option<String>,
+) -> Result<i64, String> {
+    db::repo::execution_start(recipe_id, operator_id, batch.as_deref(), serial_number.as_deref())
+        .map_err(|e| format!("No se pudo registrar la ejecución: {}", e))
 }
 
 #[tauri::command]
@@ -1841,35 +2101,6 @@ fn update_recipe(id: i64, name: String, model: String, type_: String, product: O
         Ok(_) => "updated".to_string(),
         Err(e) => format!("error: {}", e),
     }
-}
-
-#[tauri::command]
-fn test_odbc_connection(conn_str: String) -> String {
-    use odbc_api::Environment;
-    let result = (|| -> Result<String, String> {
-        let env = Environment::new().map_err(|e| format!("Error creando entorno ODBC: {}", e))?;
-        let conn = env.connect_with_connection_string(&conn_str, odbc_api::ConnectionOptions::default())
-            .map_err(|e| format!("Error de conexion: {}", e))?;
-        drop(conn);
-        drop(env);
-        Ok("OK".to_string())
-    })();
-    result.unwrap_or_else(|e| e)
-}
-
-#[tauri::command]
-fn execute_sql(conn_str: String, sql: String) -> String {
-    use odbc_api::Environment;
-    let result = (|| -> Result<String, String> {
-        let env = Environment::new().map_err(|e| format!("Error creando entorno ODBC: {}", e))?;
-        let conn = env.connect_with_connection_string(&conn_str, odbc_api::ConnectionOptions::default())
-            .map_err(|e| format!("Error de conexion: {}", e))?;
-        let _ = conn.execute(&sql, (), None).map_err(|e| format!("Error ejecutando SQL: {}", e))?;
-        drop(conn);
-        drop(env);
-        Ok("OK".to_string())
-    })();
-    result.unwrap_or_else(|e| e)
 }
 
 #[tauri::command]
@@ -2129,6 +2360,7 @@ fn main() {
             plc_tag_write_by_id,
             plc_tag_read_by_id,
             plc_io_status,
+            device_snapshot,
             plc_io_write,
             plc_send_recipe,
             plc_start,
@@ -2176,6 +2408,8 @@ fn main() {
             user_get,
             user_update,
             start_execution,
+            outbox_list,
+            db_backup,
             run_test_cycle,
             save_plc_result,
             save_hipot_result,
@@ -2206,8 +2440,6 @@ fn main() {
             audit_table_names,
             audit_tables_status,
             audit_ensure_tables,
-            test_odbc_connection,
-            execute_sql,
             ensure_remote_tables,
             sync_pending,
             print_zpl_ethernet,

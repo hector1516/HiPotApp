@@ -10,6 +10,7 @@
 
 use serde_json::{json, Map, Value};
 use serialport::{ClearBuffer, DataBits, Parity, SerialPort, StopBits};
+use crate::runtime;
 use std::io::{Read, Write};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -302,6 +303,10 @@ pub fn run_test(
     current_max: f64,
     time: f64,
 ) -> Result<Value, String> {
+    if runtime::is_requested() {
+        let _ = command(cfg, "RESET");
+        return Err("Hipot: prueba abortada antes de iniciar".to_string());
+    }
     let _ = command(cfg, "RESET");
     let prep = prepare_test(cfg, voltage, current_max, time)?;
     let start = command(cfg, "TEST")?;
@@ -312,6 +317,10 @@ pub fn run_test(
 
     loop {
         std::thread::sleep(Duration::from_millis(500));
+        if runtime::is_requested() {
+            let _ = command(cfg, "RESET");
+            return Err("Hipot: prueba abortada por el operador o paro de emergencia".to_string());
+        }
         let mut status = None;
         for _ in 0..3 {
             match command(cfg, "TD?") {

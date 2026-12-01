@@ -1,6 +1,5 @@
 import React from 'react';
-import { usePLC } from '../hooks/usePLC';
-import { useHipot } from '../hooks/useHipot';
+import { useDevices } from '../hooks/useDevices';
 
 /** Estado compacto de equipos para el pie de la app (siempre visible). */
 export function EquipmentStatus({
@@ -10,8 +9,9 @@ export function EquipmentStatus({
   hardwareReady: boolean;
   hasRecipe: boolean;
 }) {
-  const plc = usePLC(hardwareReady);
-  const hipot = useHipot(hardwareReady);
+  const devices = useDevices();
+  const plc = devices.data.plc ?? {};
+  const hipot = devices.data.hipot ?? {};
 
   const stateClass = (on: boolean | null) =>
     on === true ? 'ok' : on === false ? 'bad' : '';

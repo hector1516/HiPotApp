@@ -101,8 +101,10 @@ export function LogicScreen({
   const [draft, setDraft] = useState<FlowData | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [simulating, setSimulating] = useState(false);
   const [msg, setMsg] = useState('');
   const startedAt = useRef(0);
+  const simTimers = useRef<number[]>([]);
 
   useEffect(() => {
     let stopped = false;
@@ -306,6 +308,52 @@ export function LogicScreen({
     }
   };
 
+  const stopSimulation = () => {
+    simTimers.current.forEach(id => window.clearTimeout(id));
+    simTimers.current = [];
+    setSimulating(false);
+  };
+
+  const simulate = () => {
+    if (running || editMode) return;
+    stopSimulation();
+    setSimulating(true);
+    setMsg('Simulación local: sin PLC, sin Hipot, sin salidas.');
+    setHistory([]);
+    const steps: LogicEvent[] = [
+      { step: 'INICIO', label: 'Inicio de ciclo', status: 'running' },
+      { step: 'HIPOT', label: 'Prueba Hipot', status: 'running', duration_ms: 1600, voltage: 1500 },
+      { step: 'HIPOT_RESULT', label: 'Resultado Hipot', status: 'ok', pass: true },
+      { step: 'PREPARACION', label: 'Preparar salidas', status: 'ok' },
+      { step: 'PARO', label: 'Verificar paro', status: 'ok' },
+      { step: 'CALIBRACION', label: 'Verificar calibración', status: 'ok' },
+      { step: 'VOLTAJE', label: 'Seleccionar voltaje', status: 'ok', expected: 220 },
+      { step: 'ESTABILIZAR', label: 'Estabilizar voltaje', status: 'running', duration_ms: 1200 },
+      { step: 'MEDIR_VOLTAJE', label: 'Medir voltaje', status: 'ok', voltage: 219.6, expected: 220, pass: true },
+      { step: 'COMPONENTE', label: 'Seleccionar componente', status: 'running', component: 'FAN', range: 'B', channel: 'IA2' },
+      { step: 'ENERGIZAR', label: 'Energizar componente', status: 'running', component: 'FAN', outputs: ['Q0.5', 'Q0.4'] },
+      { step: 'MIDIENDO', label: 'Midiendo corriente', status: 'running', component: 'FAN', channel: 'IA2', duration_ms: 1400 },
+      { step: 'EVALUAR', label: 'Evaluar corriente', status: 'ok', component: 'FAN', value: 4.21, min: 0.5, max: 8.0, pass: true },
+      { step: 'APAGAR', label: 'Apagar salidas', status: 'ok', outputs: [] },
+      { step: 'RESULTADO', label: 'Resultado de la secuencia', status: 'ok', pass: true },
+      { step: 'FIN', label: 'Ciclo terminado', status: 'ok', pass: true },
+    ];
+    let acc = 0;
+    steps.forEach((event, index) => {
+      const delay = index === 0 ? 0 : acc;
+      const id = window.setTimeout(() => {
+        startedAt.current = performance.now();
+        setCurrent(event);
+        setHistory(prev => [{ ...event, at: new Date().toLocaleTimeString() }, ...prev].slice(0, 14));
+        if (event.step === 'FIN') setSimulating(false);
+      }, delay);
+      simTimers.current.push(id);
+      acc += index === 0 ? 600 : Math.max(500, event.duration_ms ?? 700);
+    });
+  };
+
+  useEffect(() => () => stopSimulation(), []);
+
   const duration = Math.max(0, Number(current?.duration_ms ?? 0));
   const elapsed = current && startedAt.current ? performance.now() - startedAt.current : 0;
   const remaining = duration > 0 ? Math.max(0, duration - elapsed) / 1000 : null;
@@ -337,6 +385,11 @@ export function LogicScreen({
           <span className="pill">{current ? `${Math.max(activeIndex + 1, 1)}/${stepCount}` : `0/${stepCount}`}</span>
           {adminBatch && <span className="pill">{adminBatch.toUpperCase() === 'GODMODE' ? 'GodMode' : `Admin: ${adminBatch}`}</span>}
           <span className="live-updated">{current ? `Último evento: ${current.label}` : 'Sin eventos'}</span>
+          {!editMode && (
+            <button className="btn" onClick={simulate} disabled={running || simulating} title="Simulación local sin hardware">
+              {simulating ? 'Simulando…' : 'Simular'}
+            </button>
+          )}
           {adminBatch && !editMode && (
             <button className="btn" onClick={startEdit} disabled={running} title="Editor restringido de la secuencia">
               Modo edición

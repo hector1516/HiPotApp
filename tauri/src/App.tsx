@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { HomeScreen } from './pages/HomeScreen';
 import { TestScreen } from './pages/TestScreen';
 import { ResultScreen } from './pages/ResultScreen';
@@ -17,7 +17,7 @@ import { DbSetupDialog } from './components/DbSetupDialog';
 import { FeedbackHost } from './components/Feedback';
 import { EmergencyStopOverlay } from './components/EmergencyStopOverlay';
 import { EquipmentStatus } from './components/EquipmentStatus';
-import { useEmergencyStop } from './hooks/useEmergencyStop';
+import { useDevices } from './hooks/useDevices';
 import VirtualKeyboard from './components/VirtualKeyboard';
 import { Phase } from './styles/theme';
 import { invoke } from '@tauri-apps/api/core';
@@ -75,9 +75,22 @@ export default function App() {
   const [godActive, setGodActive] = useState(false);
   const [adminBatch, setAdminBatch] = useState<string>('');
   const [estopCollapsed, setEstopCollapsed] = useState(false);
+  const [aborting, setAborting] = useState(false);
   const [clock, setClock] = useState('');
-  const estop = useEmergencyStop(health);
+  const devices = useDevices();
+  const estop = devices.data.estop;
+  const cycleActive = phase === 'HIPOT_RUNNING' || phase === 'PLC_RUNNING' || aborting;
   const timers = useRef<number[]>([]);
+  const estopWasActive = useRef(false);
+
+  React.useEffect(() => {
+    if (estop.active && !estopWasActive.current) {
+      estopWasActive.current = true;
+      invoke('plc_abort').catch(() => {});
+      invoke('hipot_abort').catch(() => {});
+    }
+    if (!estop.active) estopWasActive.current = false;
+  }, [estop.active]);
 
   React.useEffect(() => {
     if (!estop.active) setEstopCollapsed(false);
@@ -225,6 +238,7 @@ export default function App() {
   // Atajos globales: Ctrl+Shift+K = GodMode; Ctrl+Shift+M = modo manual.
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (cycleActive) return;
       if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         triggerGodMode();
@@ -245,7 +259,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [triggerGodMode, view, adminBatch]);
+  }, [triggerGodMode, view, adminBatch, cycleActive]);
 
   const later = (fn: () => void, ms: number) => {
     timers.current.push(window.setTimeout(fn, ms));
@@ -299,8 +313,8 @@ export default function App() {
       setPhase('ERROR');
       return;
     }
-    if (estop.connected !== true) {
-      setError('PLC sin conexión o sin lectura de entradas. Revise Configuración → PLC y el Monitor IO.');
+    if (estop.connected !== true || devices.data.plc?.read_ok !== true || estop.raw == null) {
+      setError('PLC sin conexión o sin lectura del paro. Revise Configuración → PLC y el Monitor IO.');
       setPhase('ERROR');
       return;
     }
@@ -331,6 +345,7 @@ export default function App() {
       return;
     }
 
+    setAborting(false);
     setStep(stepNumber('hipot')); setPhase('HIPOT_RUNNING'); setView('test');
 
     // Voltaje de prueba: primer nivel de la receta (o 120 V).
@@ -366,6 +381,7 @@ export default function App() {
       setElapsed(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
       setFinal(r?.final === 'GOOD' ? 'GOOD' : 'BAD');
       setPhase(r?.final === 'GOOD' ? 'COMPLETE_GOOD' : 'COMPLETE_BAD');
+      setAborting(false);
       setStep(stepNumber('result')); setView('result');
 
       if (r?.final === 'GOOD') {
@@ -392,13 +408,25 @@ export default function App() {
       setTestDetail(null);
       setFinal('BAD');
       setPhase('COMPLETE_BAD');
+      setAborting(false);
       setStep(stepNumber('result')); setView('result');
       setPrintStatus(null);
     }
   };
 
+  const abortTest = async () => {
+    if (aborting) return;
+    setAborting(true);
+    setError('Abortando prueba y apagando salidas...');
+    await Promise.allSettled([
+      invoke('plc_abort'),
+      invoke('hipot_abort'),
+    ]);
+  };
+
   const reset = () => {
     clearTimers();
+    setAborting(false);
     setPrintStatus(null);
     invoke<any>('get_config').then(c => {
       const v = parseInt(c?.result_hold_seconds ?? '10', 10);
@@ -445,6 +473,7 @@ export default function App() {
   };
 
   return (
+    <MotionConfig transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>
     <div className="app-shell">
       <Backdrop phase={phase} />
       <UpdateNotification />
@@ -481,13 +510,13 @@ export default function App() {
         <span className={`pill ${estop.connected ? 'on' : 'off'}`} style={{ fontSize: 11 }} title="Estado de conexión del PLC">
           PLC {plcStatusLabel}
         </span>
-        <button className="btn" onClick={() => setShowHistory(true)}>Historial</button>
-        <button className="btn" onClick={() => setShowReprint(true)}>Reimprimir</button>
-        <button className="btn" onClick={() => setShowLog(true)}>Log</button>
-        <button className="btn" onClick={() => setGateTarget('manual')} title="Modo manual (Ctrl+Shift+M)">Manual</button>
-        <button className="btn" onClick={() => setView('live')} title="Vista Live de instrumentos">Live</button>
-        <button className="btn" onClick={() => setView('logic')} title="Flujo de la secuencia en tiempo real">Lógica</button>
-        <button className="btn accent" onClick={() => setGateTarget('config')} title="Escanea gafete o Ctrl+Shift+K">Configurar</button>
+        <button className="btn" disabled={cycleActive} onClick={() => setShowHistory(true)}>Historial</button>
+        <button className="btn" disabled={cycleActive} onClick={() => setShowReprint(true)}>Reimprimir</button>
+        <button className="btn" disabled={cycleActive} onClick={() => setShowLog(true)}>Log</button>
+        <button className="btn" disabled={cycleActive} onClick={() => setGateTarget('manual')} title="Modo manual (Ctrl+Shift+M)">Manual</button>
+        <button className="btn" disabled={cycleActive} onClick={() => setView('live')} title="Vista Live de instrumentos">Live</button>
+        <button className="btn" disabled={cycleActive} onClick={() => setView('logic')} title="Flujo de la secuencia en tiempo real">Lógica</button>
+        <button className="btn accent" disabled={cycleActive} onClick={() => setGateTarget('config')} title="Escanea gafete o Ctrl+Shift+K">Configurar</button>
       </header>
 
       {estop.active && estopCollapsed && (
@@ -535,7 +564,7 @@ export default function App() {
       <main className="app-body" style={{ position: 'relative', zIndex: 1 }}>
         <AnimatePresence mode="wait">
           <motion.div
-            key={view + phase}
+            key={view}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
@@ -550,7 +579,7 @@ export default function App() {
         )}
         {view === 'test' && (
           <TestScreen phase={phase === 'HIPOT_RUNNING' ? 'HIPOT_RUNNING' : 'PLC_RUNNING'}
-            recipe={recipe} values={values} limits={limits} onStop={reset} hardwareReady={health} />
+            recipe={recipe} values={values} limits={limits} onStop={abortTest} hardwareReady={health} aborting={aborting} />
         )}
         {view === 'result' && (
           <ResultScreen status={final} duration={elapsed} holdSeconds={holdSeconds} printStatus={printStatus}
@@ -561,11 +590,13 @@ export default function App() {
               { label: `Exec #${execId ?? '-'} · Hipot`, value: testDetail?.hipot === true ? 'PASS' : testDetail?.hipot === false ? 'FAIL' : '—', ok: testDetail?.hipot ?? null },
               { label: 'Eléctrica', value: testDetail?.skipped_electrical ? 'OMITIDA' : testDetail?.plc === true ? 'PASS' : testDetail?.plc === false ? 'FAIL' : '—', ok: testDetail?.skipped_electrical ? false : (testDetail?.plc ?? null) },
             ]}
+            error={error}
+            detail={testDetail}
             onNext={reset} onReprint={reprintCurrent} />
         )}
         {view === 'admin' && <AdminPanel onBack={reset} adminBatch={adminBatch} />}
         {view === 'manual' && <ManualScreen onBack={reset} hardwareReady={health} />}
-        {view === 'live' && <LiveScreen onBack={() => setView('home')} hardwareReady={health} phase={phase} />}
+        {view === 'live' && <LiveScreen onBack={() => setView('home')} hardwareReady={health} phase={phase} limits={limits} values={values} />}
         {view === 'logic' && <LogicScreen onBack={() => setView('home')} adminBatch={adminBatch} />}
           </motion.div>
         </AnimatePresence>
@@ -584,7 +615,7 @@ export default function App() {
           <span className="pill warn" style={{ fontSize: 11 }}>Paro de emergencia no disponible</span>
         )}
         <span className="spacer" />
-        <span style={{ color: 'var(--muted-2)', fontSize: 11 }}>Offline-first · Windows 11 · v1.1.1 · Ctrl+Shift+K GodMode · Ctrl+Shift+M Manual</span>
+        <span style={{ color: 'var(--muted-2)', fontSize: 11 }}>Offline-first · Windows 11 · v1.2.0 · Ctrl+Shift+K GodMode · Ctrl+Shift+M Manual</span>
       </footer>
 
       <ReprintPopup open={showReprint} onClose={() => setShowReprint(false)} />
@@ -652,5 +683,6 @@ export default function App() {
         )}
       </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }

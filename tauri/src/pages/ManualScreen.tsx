@@ -6,7 +6,7 @@ import { SplitLayout } from '../components/SplitLayout';
 import { PageHeader } from '../components/PageHeader';
 import { SafetyNote } from '../components/SafetyNote';
 import { LiveHardwarePanel } from '../components/LiveHardwarePanel';
-import { useHipot } from '../hooks/useHipot';
+import { useDevices } from '../hooks/useDevices';
 
 type PendingAction = 'START' | 'STOP' | null;
 
@@ -19,7 +19,8 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const [hipot, setHipot] = useState<{ raw: string; parsed: any } | null>(null);
   const [err, setErr] = useState('');
   const [pending, setPending] = useState<PendingAction>(null);
-  const hipotStatus = useHipot(hardwareReady);
+  const devices = useDevices();
+  const hipotStatus = devices.data.hipot ?? { connected: false };
 
   useEffect(() => {
     invoke('plc_set_mode', { mode: 2 }).catch(() => {});

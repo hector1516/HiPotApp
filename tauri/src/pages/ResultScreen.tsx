@@ -4,13 +4,15 @@ import { SplitLayout } from '../components/SplitLayout';
 import { PageHeader } from '../components/PageHeader';
 
 export function ResultScreen({
-  status, rows, duration, holdSeconds = 10, printStatus = null, onNext, onReprint,
+  status, rows, duration, holdSeconds = 10, printStatus = null, error, detail, onNext, onReprint,
 }: {
   status: 'GOOD' | 'BAD';
   rows: { label: string; value: string; ok: boolean | null }[];
   duration: string;
   holdSeconds?: number;
   printStatus?: 'sending' | 'sent' | 'error' | null;
+  error?: string;
+  detail?: any;
   onNext: () => void;
   onReprint?: () => void;
 }) {
@@ -37,6 +39,7 @@ export function ResultScreen({
   }, [holdSeconds]);
 
   const progress = holdSeconds > 0 && !held ? remaining / holdSeconds : 0;
+  const failure = error || (Array.isArray(detail?.errors) ? detail.errors.join(' | ') : '');
   const R = 52;
   const C = 2 * Math.PI * R;
   const color = good ? 'var(--ok)' : 'var(--bad)';
@@ -143,6 +146,12 @@ export function ResultScreen({
       <div className="card">
         <h3>Resumen</h3>
         <div className="table-wrap">
+          {!good && failure && (
+            <div className="alert" style={{ borderColor: '#e8a0a0', background: '#fdf2f2', marginBottom: 12 }}>
+              <b>Causa del fallo:</b>
+              <span style={{ marginLeft: 8, fontWeight: 600 }}>{failure}</span>
+            </div>
+          )}
           <table className="grid">
             <thead><tr><th>Concepto</th><th>Valor</th><th>Estado</th></tr></thead>
             <tbody>

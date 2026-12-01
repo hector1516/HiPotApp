@@ -196,6 +196,16 @@ impl AnalogCalibration {
             if (ch.eng_high - ch.eng_low).abs() <= f64::EPSILON {
                 return Err(format!("{}: los valores de ingeniería deben ser distintos", name));
             }
+            let (eng_min, eng_max) = engineering_range(name);
+            if ch.eng_low < eng_min || ch.eng_high > eng_max {
+                return Err(format!(
+                    "{}: el valor de ingeniería debe estar entre {} y {}",
+                    name, eng_min, eng_max
+                ));
+            }
+            if (ch.raw_high - ch.raw_low).abs() < 100.0 {
+                return Err(format!("{}: los puntos crudos están demasiado cerca", name));
+            }
             if !ch.low_set || !ch.high_set {
                 return Err(format!(
                     "{}: debe capturar el punto bajo y el punto alto antes de guardar",
@@ -232,6 +242,16 @@ pub fn unit_for(channel: &str) -> &'static str {
     match channel {
         "IA4" => "V",
         _ => "A",
+    }
+}
+
+pub fn engineering_range(channel: &str) -> (f64, f64) {
+    match channel {
+        "IA1" => (0.0, 1.0),
+        "IA2" => (0.0, 10.0),
+        "IA3" => (0.0, 20.0),
+        "IA4" => (0.0, 220.0),
+        _ => (0.0, 1.0e9),
     }
 }
 
@@ -386,6 +406,25 @@ mod tests {
         });
         let err = AnalogCalibration::validate_payload(&payload).unwrap_err();
         assert!(err.contains("raw_high"), "{}", err);
+    }
+
+    #[test]
+    fn validate_payload_rejects_engineering_outside_channel_range() {
+        let payload = json!({
+            "channels": {
+                "IA1": {
+                    "enabled": true,
+                    "raw_low": 0.0,
+                    "eng_low": 0.0,
+                    "raw_high": 27648.0,
+                    "eng_high": 500.0,
+                    "low_set": true,
+                    "high_set": true
+                }
+            }
+        });
+        let err = AnalogCalibration::validate_payload(&payload).unwrap_err();
+        assert!(err.contains("entre"), "{}", err);
     }
 
     #[test]

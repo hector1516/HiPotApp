@@ -8,6 +8,7 @@ use crate::calibration::{AnalogCalibration, CHANNEL_NAMES};
 use crate::logic_flow::{ComponentStep, LogicFlow};
 use crate::output_map::OutputMap;
 use crate::plc::{self, PlcClient};
+use crate::runtime;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
@@ -119,9 +120,12 @@ fn missing_calibrations(cal: &AnalogCalibration, components: &Value) -> Vec<Stri
 }
 
 fn output_off_all(client: &mut PlcClient, map: &OutputMap) {
-    for q in map.all_addresses() {
-        let _ = plc::write_bridge_output(client, &q, false);
-    }
+    let mut addresses = map.all_addresses();
+    addresses.extend(OutputMap::defaults().all_addresses());
+    addresses.sort();
+    addresses.dedup();
+    let values: Vec<(&str, bool)> = addresses.iter().map(|q| (q.as_str(), false)).collect();
+    let _ = plc::write_bridge_outputs(client, &values);
 }
 
 fn emit_logic(app: &AppHandle, step: &str, label: &str, status: &str, extra: Value) {
@@ -151,7 +155,11 @@ fn estop_active(client: &mut PlcClient, nc: bool) -> Result<bool, String> {
 fn sleep_with_estop(client: &mut PlcClient, total: Duration, nc: bool) -> Result<(), String> {
     let start = Instant::now();
     while start.elapsed() < total {
+        if runtime::is_requested() {
+            return Err("Prueba abortada por el operador".to_string());
+        }
         if estop_active(client, nc)? {
+            runtime::set_estop(true);
             return Err("Paro de emergencia activo".to_string());
         }
         let remaining = total.saturating_sub(start.elapsed());
@@ -183,6 +191,21 @@ pub fn run_electrical(
     components: &Value,
     opts: &SequenceOptions,
 ) -> Result<SequenceResult, String> {
+    let result = run_electrical_inner(app, client, components, opts);
+    // Salida segura garantizada en éxito, error, aborto o timeout.
+    output_off_all(client, &opts.output_map);
+    result
+}
+
+fn run_electrical_inner(
+    app: &AppHandle,
+    client: &mut PlcClient,
+    components: &Value,
+    opts: &SequenceOptions,
+) -> Result<SequenceResult, String> {
+    if runtime::is_requested() {
+        return Err("Prueba abortada por el operador".to_string());
+    }
     let mut errors: Vec<String> = Vec::new();
     let mut component_results: Vec<ComponentResult> = Vec::new();
 
@@ -210,6 +233,7 @@ pub fn run_electrical(
 
     output_off_all(client, &opts.output_map);
     if estop_active(client, opts.estop_nc)? {
+        runtime::set_estop(true);
         output_off_all(client, &opts.output_map);
         emit_logic(
             app,
@@ -242,8 +266,7 @@ pub fn run_electrical(
     let use_120 = opts.voltage < 150.0;
     let km2 = opts.output_map.q("KM2_120")?;
     let km1 = opts.output_map.q("KM1_220")?;
-    plc::write_bridge_output(client, km2, use_120)?;
-    plc::write_bridge_output(client, km1, !use_120)?;
+    plc::write_bridge_outputs(client, &[(km2, use_120), (km1, !use_120)])?;
     let expected_voltage = if use_120 { 120.0 } else { 220.0 };
     emit_logic(
         app,
@@ -386,8 +409,7 @@ pub fn run_electrical(
             return Err("Paro de emergencia activo durante la secuencia".to_string());
         }
 
-        plc::write_bridge_output(client, output, true)?;
-        plc::write_bridge_output(client, range_output, true)?;
+        plc::write_bridge_outputs(client, &[(output, true), (range_output, true)])?;
         emit_logic(
             app,
             "ENERGIZAR",
@@ -439,8 +461,7 @@ pub fn run_electrical(
             }),
         );
 
-        plc::write_bridge_output(client, range_output, false)?;
-        plc::write_bridge_output(client, output, false)?;
+        plc::write_bridge_outputs(client, &[(range_output, false), (output, false)])?;
         component_results.push(ComponentResult {
             name: name.clone(),
             value,
@@ -456,8 +477,10 @@ pub fn run_electrical(
         }
     }
 
-    plc::write_bridge_output(client, opts.output_map.q("KM2_120")?, false)?;
-    plc::write_bridge_output(client, opts.output_map.q("KM1_220")?, false)?;
+    plc::write_bridge_outputs(client, &[
+        (opts.output_map.q("KM2_120")?, false),
+        (opts.output_map.q("KM1_220")?, false),
+    ])?;
     emit_logic(
         app,
         "APAGAR",

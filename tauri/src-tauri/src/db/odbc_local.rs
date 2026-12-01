@@ -391,15 +391,20 @@ pub fn ensure_schema() -> Result<usize, String> {
         }
 
         // Columnas añadidas después de la primera versión del esquema.
-        let _ = ensure_column(conn, "recipes", "modified_by", "NVARCHAR(50)");
-        let _ = ensure_column(conn, "recipes", "hipot_voltage", "FLOAT");
-        let _ = ensure_column(conn, "recipes", "hipot_current_max", "FLOAT");
-        let _ = ensure_column(conn, "recipes", "hipot_time", "FLOAT");
-        let _ = ensure_column(conn, "executions", "synced_at", "DATETIME");
-        let _ = ensure_column(conn, "plc_readings", "timestamp", "DATETIME");
-        let _ = ensure_column(conn, "hipot_results", "timestamp", "DATETIME");
-        let _ = ensure_column(conn, "configurations", "updated_at", "DATETIME");
-        let _ = ensure_column(conn, "app_logs", "user_id", "INTEGER");
+        ensure_column(conn, "recipes", "modified_by", "NVARCHAR(50)")?;
+        ensure_column(conn, "recipes", "hipot_voltage", "FLOAT")?;
+        ensure_column(conn, "recipes", "hipot_current_max", "FLOAT")?;
+        ensure_column(conn, "recipes", "hipot_time", "FLOAT")?;
+        ensure_column(conn, "executions", "synced_at", "DATETIME")?;
+        ensure_column(conn, "plc_readings", "timestamp", "DATETIME")?;
+        ensure_column(conn, "hipot_results", "timestamp", "DATETIME")?;
+        ensure_column(conn, "configurations", "updated_at", "DATETIME")?;
+        ensure_column(conn, "app_logs", "user_id", "INTEGER")?;
+
+        execute(conn, "IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'schema_migrations') \
+            CREATE TABLE schema_migrations (version INT NOT NULL PRIMARY KEY, applied_at DATETIME NOT NULL)")?;
+        execute(conn, "IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 1) \
+            INSERT INTO schema_migrations (version, applied_at) VALUES (1, GETDATE())")?;
 
         Ok(created)
     })

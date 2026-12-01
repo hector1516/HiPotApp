@@ -484,6 +484,30 @@ pub fn read_bridge(c: &mut PlcClient) -> Result<Value, String> {
     }))
 }
 
+/// Escribe varias salidas en una sola lectura/escritura de QB0..QB3.
+pub fn write_bridge_outputs(c: &mut PlcClient, values: &[(&str, bool)]) -> Result<(), String> {
+    if values.is_empty() {
+        return Ok(());
+    }
+    let mut buf = vec![0u8; 4];
+    c.ag_read(BRIDGE_DB, BRIDGE_OUTPUT_OFFSET, 4, &mut buf)
+        .map_err(|e| e.to_string())?;
+    for (q, value) in values {
+        let (byte, bit) = parse_q(q)?;
+        if !(0..4).contains(&byte) {
+            return Err(format!("Salida fuera de QB0..QB3: {}", q));
+        }
+        let b = &mut buf[byte as usize];
+        if *value {
+            *b |= 1 << bit;
+        } else {
+            *b &= !(1 << bit);
+        }
+    }
+    c.ag_write(BRIDGE_DB, BRIDGE_OUTPUT_OFFSET, 4, &mut buf)
+        .map_err(|e| e.to_string())
+}
+
 /// Escribe una salida lógica en QB0..QB3 del PLC puente.
 pub fn write_bridge_output(c: &mut PlcClient, q: &str, value: bool) -> Result<(), String> {
     let (byte, bit) = parse_q(q)?;

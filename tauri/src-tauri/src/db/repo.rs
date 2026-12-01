@@ -483,6 +483,31 @@ pub fn user_delete(id: i64) -> Result<(), String> {
     })
 }
 
+pub fn user_role(username: &str) -> Result<String, String> {
+    let uname = username.trim().to_uppercase();
+    if uname.is_empty() {
+        return Err("Usuario requerido".to_string());
+    }
+    with_connection(|conn| {
+        let user = query_one(
+            conn,
+            &format!(
+                "SELECT role, is_active FROM users WHERE username = {}",
+                sql_text(&uname)
+            ),
+        )?
+        .ok_or_else(|| format!("Usuario no encontrado: {}", uname))?;
+        if !user.get("is_active").and_then(|v| v.as_bool()).unwrap_or(false) {
+            return Err(format!("Usuario inactivo: {}", uname));
+        }
+        Ok(user
+            .get("role")
+            .and_then(|v| v.as_str())
+            .unwrap_or("operator")
+            .to_string())
+    })
+}
+
 pub fn auth_login(username: &str) -> Result<Value, String> {
     let uname = username.trim().to_uppercase();
     if uname.is_empty() {
@@ -1369,35 +1394,43 @@ fn sync_table(
     let mut count = 0i64;
     for row in &rows {
         let id = row.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-        let columns = row
-            .as_object()
-            .map(|obj| {
-                obj.keys()
-                    .map(|k| format!("[{}]", k))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            })
-            .unwrap_or_default();
-        let values = row
-            .as_object()
-            .map(|obj| {
-                obj.values()
-                    .map(json_to_sql)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            })
-            .unwrap_or_default();
+        let Some(obj) = row.as_object() else {
+            continue;
+        };
+        let columns = obj
+            .keys()
+            .map(|k| format!("[{}]", k))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let values = obj
+            .values()
+            .map(json_to_sql)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let updates = obj
+            .iter()
+            .filter(|(key, _)| key.as_str() != "id")
+            .map(|(key, value)| format!("[{}] = {}", key, json_to_sql(value)))
+            .collect::<Vec<_>>()
+            .join(", ");
         if columns.is_empty() {
             continue;
         }
-        execute(
-            remote,
-            &format!(
+        let sql = if updates.is_empty() {
+            format!(
                 "IF NOT EXISTS (SELECT 1 FROM [{}] WHERE id = {}) \
                  INSERT INTO [{}] ({}) VALUES ({})",
                 table, id, table, columns, values
-            ),
-        )?;
+            )
+        } else {
+            format!(
+                "IF EXISTS (SELECT 1 FROM [{}] WHERE id = {}) \
+                 UPDATE [{}] SET {} WHERE id = {} \
+                 ELSE INSERT INTO [{}] ({}) VALUES ({})",
+                table, id, table, updates, id, table, columns, values
+            )
+        };
+        execute(remote, &sql)?;
         count += 1;
     }
     execute(remote, &format!("SET IDENTITY_INSERT [{}] OFF", table))?;
