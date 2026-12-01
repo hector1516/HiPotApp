@@ -41,17 +41,23 @@ export function LiveHardwarePanel({
     const tick = async () => {
       if (busy) return;
       busy = true;
-      const [ioRes, resultRes] = await Promise.allSettled([
-        invoke<any>('plc_io_status'),
-        invoke<any>('plc_read_results'),
-      ]);
+      const ioRes = await Promise.allSettled([invoke<any>('plc_io_status')]);
+      const ioValue = ioRes[0].status === 'fulfilled' ? ioRes[0].value : null;
+      let resultRes: PromiseSettledResult<any> = { status: 'fulfilled', value: null };
+      if (ioValue?.bridge !== true) {
+        resultRes = (await Promise.allSettled([invoke<any>('plc_read_results')]))[0];
+      }
       if (!stopped) {
-        if (ioRes.status === 'fulfilled') setIo(ioRes.value);
-        if (resultRes.status === 'fulfilled') setResults(resultRes.value);
-        const msg = [
-          ioRes.status === 'fulfilled' ? ioRes.value?.error : '',
-          resultRes.status === 'fulfilled' ? resultRes.value?.error : '',
-        ].filter(Boolean).join(' · ');
+        if (ioValue) setIo(ioValue);
+        if (ioValue?.bridge === true) setResults(null);
+        else if (resultRes.status === 'fulfilled') setResults(resultRes.value);
+        const ioError = ioRes[0].status === 'fulfilled'
+          ? ioRes[0].value?.error
+          : String((ioRes[0] as PromiseRejectedResult).reason?.message ?? (ioRes[0] as PromiseRejectedResult).reason ?? '');
+        const resultError = resultRes.status === 'fulfilled'
+          ? resultRes.value?.error
+          : String(resultRes.reason?.message ?? resultRes.reason ?? '');
+        const msg = [ioError, resultError].filter(Boolean).join(' · ');
         setError(msg);
         setLast(new Date().toLocaleTimeString());
       }
@@ -69,6 +75,7 @@ export function LiveHardwarePanel({
   const inputs = (io?.inputs ?? {}) as Record<string, boolean>;
   const analog = (io?.analog ?? {}) as Record<string, number>;
   const plcConnected = io?.connected ?? null;
+  const bridge = io?.bridge === true;
 
   const hipotConnected = hipotStatus?.connected ?? null;
   const hipotEnabled = hipotStatus?.enabled;
@@ -119,13 +126,22 @@ export function LiveHardwarePanel({
 
         <section className="live-section">
           <h4>PLC · Resultados</h4>
-          <KV label="Estado" value={
-            results?.running ? 'Midiendo' : results?.complete ? 'Terminado' : 'En espera'
-          } />
-          <KV label="Error" value={results?.error ? 'SÍ' : 'NO'} />
-          {['FAN', 'DOOR', 'FRAME', 'DRAIN', 'DEFROST', 'LIGHT'].map(name => (
-            <KV key={name} label={name} value={Number(results?.[name] ?? 0).toFixed(2)} mono />
-          ))}
+          {bridge ? (
+            <div className="live-empty" style={{ lineHeight: 1.4 }}>
+              PLC puente DB100: no usa DB1001. Los valores reales están en las
+              entradas analógicas IA1–IA4 y en la secuencia automática.
+            </div>
+          ) : (
+            <>
+              <KV label="Estado" value={
+                results?.running ? 'Midiendo' : results?.complete ? 'Terminado' : 'En espera'
+              } />
+              <KV label="Error" value={results?.error ? 'SÍ' : 'NO'} />
+              {['FAN', 'DOOR', 'FRAME', 'DRAIN', 'DEFROST', 'LIGHT'].map(name => (
+                <KV key={name} label={name} value={Number(results?.[name] ?? 0).toFixed(2)} mono />
+              ))}
+            </>
+          )}
         </section>
 
         <section className="live-section">

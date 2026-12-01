@@ -806,24 +806,40 @@ fn plc_tags_list() -> serde_json::Value {
     }
     let mut rows = db::repo::plc_tags_list();
     if !config_flag("plc_enabled") {
+        if let Some(arr) = rows.as_array_mut() {
+            for tag in arr {
+                if let Some(obj) = tag.as_object_mut() {
+                    obj.insert("value".to_string(), serde_json::json!(null));
+                    obj.insert("online".to_string(), serde_json::json!(false));
+                    obj.insert("error".to_string(), serde_json::json!("PLC no habilitado"));
+                }
+            }
+        }
         return rows;
     }
     let cfg = plc_cfg();
-    let mut client = plc::connect(&cfg, 1500).ok();
+    let (mut client, connect_error) = match plc::connect(&cfg, 1500) {
+        Ok(c) => (Some(c), None),
+        Err(e) => (None, Some(e)),
+    };
     if let Some(arr) = rows.as_array_mut() {
         for tag in arr {
             let db_number = tag.get("db").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             let offset = tag.get("offset").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             let data_type = tag.get("type").and_then(|v| v.as_str()).unwrap_or("REAL");
             let bit = tag.get("bit").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let value = if let Some(c) = client.as_mut() {
-                plc::read_tag(c, db_number, offset, data_type, bit)
-                    .unwrap_or(serde_json::json!(null))
+            let (value, online, error) = if let Some(c) = client.as_mut() {
+                match plc::read_tag(c, db_number, offset, data_type, bit) {
+                    Ok(v) => (v, true, None),
+                    Err(e) => (serde_json::json!(null), false, Some(e)),
+                }
             } else {
-                serde_json::json!(null)
+                (serde_json::json!(null), false, connect_error.clone())
             };
             if let Some(obj) = tag.as_object_mut() {
                 obj.insert("value".to_string(), value);
+                obj.insert("online".to_string(), serde_json::json!(online));
+                obj.insert("error".to_string(), serde_json::json!(error));
             }
         }
     }

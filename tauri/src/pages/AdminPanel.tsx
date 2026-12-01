@@ -209,6 +209,15 @@ function UsersTab(){
 
 const VOLTS = [120,208,220,240];
 const COMPS = ['FAN','DOOR','FRAME','DRAIN','DEFROST','LIGHT'];
+// Referencia ACW habitual para estos equipos. Es editable y no sustituye
+// la norma aplicable a cada unidad.
+const HIPOT_COMMON = { voltage: '1500', current: '5', time: '10' };
+const HIPOT_PRESETS = [
+  { label: 'Común · 1500 V · 5 mA · 10 s', voltage: '1500', current: '5', time: '10' },
+  { label: 'Medio · 1000 V · 3 mA · 5 s', voltage: '1000', current: '3', time: '5' },
+  { label: 'Bajo · 500 V · 1 mA · 3 s', voltage: '500', current: '1', time: '3' },
+];
+const HIPOT_LIMITS = { voltage: 5000, current: 20, time: 3600 };
 
 function matrixFromDetail(detail:any){
   const m: Record<string, Record<string,{min:string,max:string,enabled:boolean}>> = {};
@@ -235,7 +244,10 @@ function RecipesTab({adminBatch}:{adminBatch?:string}){
   const openNew=()=>{
     const m:any={}; const t:any={};
     for(const v of VOLTS){ const vs=String(v); m[vs]={}; t[vs]={min:'',max:''}; for(const c of COMPS) m[vs][c]={min:'',max:'',enabled:false}; }
-    setEditing({id:null,name:'',model:q||'',product:'',voltage:'120',m,t,hipotVoltage:'',hipotCurrent:'',hipotTime:'10'});
+    setEditing({id:null,name:'',model:q||'',product:'',voltage:'120',m,t,
+      hipotVoltage:HIPOT_COMMON.voltage,
+      hipotCurrent:HIPOT_COMMON.current,
+      hipotTime:HIPOT_COMMON.time});
   };
   const openEdit=async(r:any)=>{
     const d=await invoke<any>('get_recipe_by_model', { model: r.model });
@@ -294,13 +306,22 @@ function RecipesTab({adminBatch}:{adminBatch?:string}){
     if ([hipotVoltage, hipotCurrent, hipotTime].some(v => v !== null && !Number.isFinite(v))) {
       setMsg('Parámetros Hipot inválidos'); return;
     }
+    if (hipotVoltage !== null && (hipotVoltage <= 0 || hipotVoltage > HIPOT_LIMITS.voltage)) {
+      setMsg(`Voltaje Hipot fuera de rango: 1–${HIPOT_LIMITS.voltage} V`); return;
+    }
+    if (hipotCurrent !== null && (hipotCurrent <= 0 || hipotCurrent > HIPOT_LIMITS.current)) {
+      setMsg(`Límite de corriente fuera de rango: 0.01–${HIPOT_LIMITS.current} mA`); return;
+    }
+    if (hipotTime > HIPOT_LIMITS.time) {
+      setMsg(`Tiempo Hipot fuera de rango: máximo ${HIPOT_LIMITS.time} s`); return;
+    }
     const body:any={name:editing.name.trim(),model:editing.model.trim().toUpperCase(),type:'current_consumption',product:editing.product||'',voltage_levels:JSON.stringify([vs]),components,totals,modified_by:(adminBatch||'').toUpperCase()||'ADMIN'};
     try{
       if(editing.id) {
-        const r = await invoke<string>('update_recipe', { id: editing.id, name: body.name, model: body.model, type_: body.type, product: body.product, voltageLevels: body.voltage_levels, components: body.components, totals: body.totals, modifiedBy: body.modified_by, hipotVoltage, hipotCurrentMax: hipotCurrent, hipotTime });
+        const r = await invoke<string>('update_recipe', { id: editing.id, name: body.name, model: body.model, type: body.type, product: body.product, voltageLevels: body.voltage_levels, components: body.components, totals: body.totals, modifiedBy: body.modified_by, hipotVoltage, hipotCurrentMax: hipotCurrent, hipotTime });
         if (r !== 'updated') throw new Error(r);
       } else {
-        const id = await invoke<number>('create_recipe', { name: body.name, model: body.model, type_: body.type, product: body.product, voltageLevels: body.voltage_levels, components: body.components, totals: body.totals, modifiedBy: body.modified_by, hipotVoltage, hipotCurrentMax: hipotCurrent, hipotTime });
+        const id = await invoke<number>('create_recipe', { name: body.name, model: body.model, type: body.type, product: body.product, voltageLevels: body.voltage_levels, components: body.components, totals: body.totals, modifiedBy: body.modified_by, hipotVoltage, hipotCurrentMax: hipotCurrent, hipotTime });
         if (id < 0) throw new Error('No se pudo crear la receta. Verifique que el modelo no exista.');
       }
       setEditing(null); setMsg(editing.id?'Receta actualizada':'Receta creada'); load();
@@ -374,13 +395,13 @@ function RecipesTab({adminBatch}:{adminBatch?:string}){
                     {COMPS.map(c=>{
                       const cell=editing.m[editVoltage][c];
                       return <React.Fragment key={c}>
-                        <td style={{ padding:3 }}><input disabled={!cell.enabled} value={cell.min} onChange={e=>setEditing({ ...editing, m:{...editing.m,[editVoltage]:{...editing.m[editVoltage],[c]:{...cell,min:e.target.value}}} })} placeholder="—" style={{ width:56, height:30, border:`1px solid ${cell.enabled?'var(--accent)':'var(--line)'}`, borderRadius:6, textAlign:'center', fontSize:12, background: cell.enabled?'#fff':'var(--surface-2)' }} /></td>
-                        <td style={{ padding:3 }}><input disabled={!cell.enabled} value={cell.max} onChange={e=>setEditing({ ...editing, m:{...editing.m,[editVoltage]:{...editing.m[editVoltage],[c]:{...cell,max:e.target.value}}} })} placeholder="—" style={{ width:56, height:30, border:`1px solid ${cell.enabled?'var(--accent)':'var(--line)'}`, borderRadius:6, textAlign:'center', fontSize:12, background: cell.enabled?'#fff':'var(--surface-2)' }} /></td>
+                        <td style={{ padding:3 }}><input inputMode="decimal" disabled={!cell.enabled} value={cell.min} onChange={e=>setEditing({ ...editing, m:{...editing.m,[editVoltage]:{...editing.m[editVoltage],[c]:{...cell,min:e.target.value}}} })} placeholder="—" style={{ width:56, height:30, border:`1px solid ${cell.enabled?'var(--accent)':'var(--line)'}`, borderRadius:6, textAlign:'center', fontSize:12, background: cell.enabled?'#fff':'var(--surface-2)' }} /></td>
+                        <td style={{ padding:3 }}><input inputMode="decimal" disabled={!cell.enabled} value={cell.max} onChange={e=>setEditing({ ...editing, m:{...editing.m,[editVoltage]:{...editing.m[editVoltage],[c]:{...cell,max:e.target.value}}} })} placeholder="—" style={{ width:56, height:30, border:`1px solid ${cell.enabled?'var(--accent)':'var(--line)'}`, borderRadius:6, textAlign:'center', fontSize:12, background: cell.enabled?'#fff':'var(--surface-2)' }} /></td>
                         <td style={{ padding:3, textAlign:'center' }}><input type="checkbox" checked={cell.enabled} onChange={e=>setEditing({...editing,m:{...editing.m,[editVoltage]:{...editing.m[editVoltage],[c]:{...cell,enabled:e.target.checked}}}})} style={{ width:18, height:18 }} title="Activar/desactivar este componente" /></td>
                       </React.Fragment>;
                     })}
-                    <td style={{ padding:3 }}><input value={editing.t[editVoltage].min} onChange={e=>setEditing({...editing,t:{...editing.t,[editVoltage]:{...editing.t[editVoltage],min:e.target.value}}})} placeholder="—" style={{ width:56, height:30, border:'1px solid var(--line)', borderRadius:6, textAlign:'center', fontSize:12 }} /></td>
-                    <td style={{ padding:3 }}><input value={editing.t[editVoltage].max} onChange={e=>setEditing({...editing,t:{...editing.t,[editVoltage]:{...editing.t[editVoltage],max:e.target.value}}})} placeholder="—" style={{ width:56, height:30, border:'1px solid var(--line)', borderRadius:6, textAlign:'center', fontSize:12 }} /></td>
+                    <td style={{ padding:3 }}><input inputMode="decimal" value={editing.t[editVoltage].min} onChange={e=>setEditing({...editing,t:{...editing.t,[editVoltage]:{...editing.t[editVoltage],min:e.target.value}}})} placeholder="—" style={{ width:56, height:30, border:'1px solid var(--line)', borderRadius:6, textAlign:'center', fontSize:12 }} /></td>
+                    <td style={{ padding:3 }}><input inputMode="decimal" value={editing.t[editVoltage].max} onChange={e=>setEditing({...editing,t:{...editing.t,[editVoltage]:{...editing.t[editVoltage],max:e.target.value}}})} placeholder="—" style={{ width:56, height:30, border:'1px solid var(--line)', borderRadius:6, textAlign:'center', fontSize:12 }} /></td>
                   </tr>
                 </tbody>
               </table>
@@ -388,27 +409,40 @@ function RecipesTab({adminBatch}:{adminBatch?:string}){
 
             <div className="card" style={{ marginTop: 10, background: 'var(--surface-2)' }}>
               <h3 style={{ fontSize: 14, marginBottom: 8 }}>Parámetros Hipot</h3>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+                <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 700 }}>Valores comunes:</span>
+                {HIPOT_PRESETS.map(p => (
+                  <button
+                    key={p.label}
+                    className="btn sm"
+                    onClick={() => setEditing({ ...editing, hipotVoltage: p.voltage, hipotCurrent: p.current, hipotTime: p.time })}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
               <div className="row" style={{ alignItems: 'flex-end', gap: 10 }}>
                 <div className="field" style={{ flex: '1 1 140px' }}>
                   <label>Voltaje de prueba (V)</label>
-                  <input className="input" type="number" inputMode="decimal" placeholder="Ej. 500"
+                  <input className="input" type="text" inputMode="decimal" placeholder="Ej. 1500"
                     value={editing.hipotVoltage}
                     onChange={e => setEditing({ ...editing, hipotVoltage: e.target.value })} />
                 </div>
                 <div className="field" style={{ flex: '1 1 160px' }}>
                   <label>Límite de corriente (mA, ACW)</label>
-                  <input className="input" type="number" inputMode="decimal" placeholder="Ej. 3.5"
+                  <input className="input" type="text" inputMode="decimal" placeholder="Ej. 5"
                     value={editing.hipotCurrent}
                     onChange={e => setEditing({ ...editing, hipotCurrent: e.target.value })} />
                 </div>
                 <div className="field" style={{ flex: '1 1 140px' }}>
                   <label>Tiempo de prueba / Dwell (s)</label>
-                  <input className="input" type="number" inputMode="decimal" placeholder="Ej. 60"
+                  <input className="input" type="text" inputMode="decimal" placeholder="Ej. 10"
                     value={editing.hipotTime}
                     onChange={e => setEditing({ ...editing, hipotTime: e.target.value })} />
                 </div>
               </div>
               <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>
+                Valores de referencia editables; confirme la norma de la unidad antes de guardar.
                 Se usan para crear el paso <b>ACW</b> del 3865 con <code>ADD</code> antes de cada <code>TEST</code>.
                 Vacío o 0 = el ciclo Hipot falla por falta de configuración. El límite de corriente va en <b>mA</b>
                 (rango ACW del 3865: 0–20 mA).
@@ -586,6 +620,13 @@ function PlcTab() {
           <button className="btn sm" onClick={loadTags}>Actualizar valores</button>
         </div>
 
+        {tags.length > 0 && tags.every((t: any) => t.online !== true) && (
+          <div className="alert warn" style={{ marginBottom: 8, fontSize: 12 }}>
+            Ninguna variable respondió. Revise que el DB exista, no sea optimizado y que
+            Offset/Tipo correspondan al PLC. En el PLC puente, el mapa real es DB100.
+          </div>
+        )}
+
         <table className="grid">
           <thead>
             <tr>
@@ -593,6 +634,7 @@ function PlcTab() {
               <th>DB</th>
               <th>Offset</th>
               <th>Tipo</th>
+              <th>Online</th>
               <th>Valor Leído (En vivo)</th>
               <th style={{ minWidth: 200 }}>Escribir Valor</th>
               <th>Acciones</th>
@@ -606,14 +648,25 @@ function PlcTab() {
                 <td>{t.offset}</td>
                 <td><span className="pill" style={{ fontSize: 12 }}>{t.type}</span></td>
                 <td>
+                  <span className={`pill ${t.online ? 'on' : 'off'}`} style={{ fontSize: 11 }}>
+                    {t.online ? 'En línea' : 'Sin lectura'}
+                  </span>
+                </td>
+                <td>
                   <span style={{ fontWeight: 800, color: '#0f172a', background: '#e2e8f0', padding: '4px 8px', borderRadius: 4, fontFamily: 'monospace' }}>
                     {t.value !== null && t.value !== undefined ? String(t.value) : '—'}
                   </span>
+                  {!t.online && t.error && (
+                    <div title={String(t.error)} style={{ fontSize: 10, color: 'var(--bad)', marginTop: 3, maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {String(t.error)}
+                    </div>
+                  )}
                 </td>
                 <td>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <input
                       className="input sm"
+                      inputMode="decimal"
                       placeholder="Nuevo valor"
                       value={writeVals[t.id] ?? ''}
                       onChange={e => setWriteVals({ ...writeVals, [t.id]: e.target.value })}
@@ -629,7 +682,7 @@ function PlcTab() {
             ))}
             {!tags.length && (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', color: 'var(--muted)' }}>
+                <td colSpan={8} style={{ textAlign: 'center', color: 'var(--muted)' }}>
                   No hay variables de PLC configuradas. Agregue una abajo.
                 </td>
               </tr>
@@ -820,6 +873,27 @@ function CalibrationTab({ adminBatch }: { adminBatch?: string }) {
     setMsg(`Crudo capturado en ${key}: ${raw}`);
   };
 
+  const applyStandard = async () => {
+    if (!await askConfirm('¿Cargar los valores estándar S7-1200 en los 4 canales? Se reemplazan los puntos actuales del formulario; no se guarda hasta pulsar Guardar calibración.')) return;
+    setCal(prev => {
+      const channels = { ...prev.channels };
+      for (const meta of CAL_CHANNELS) {
+        channels[meta.key] = {
+          ...channels[meta.key],
+          raw_low: 0,
+          eng_low: 0,
+          raw_high: ADC_FULL_SCALE,
+          eng_high: meta.full,
+          unit: meta.unit,
+          low_set: false,
+          high_set: false,
+        };
+      }
+      return { ...prev, channels };
+    });
+    setMsg('Valores estándar aplicados: crudo 0–27648. Capture la señal real de cada punto para validar.');
+  };
+
   const save = async () => {
     setBusy(true);
     setMsg('');
@@ -848,6 +922,7 @@ function CalibrationTab({ adminBatch }: { adminBatch?: string }) {
           <b>{io?.connected ? 'PLC conectado' : 'PLC sin lectura'}</b>
           <span className="mono" style={{ fontSize: 12 }}>DB100 · IW100/102/104/106</span>
           <span className="spacer" />
+          <button className="btn sm" onClick={applyStandard}>Valores estándar S7-1200</button>
           <span className="pill">Versión {String(cal.version ?? '0')}</span>
           {cal.updated_at && <span style={{ fontSize: 12, color: 'var(--muted)' }}>Actualizada {cal.updated_at} por {cal.updated_by || 'ADMIN'}</span>}
         </div>
@@ -877,6 +952,10 @@ function CalibrationTab({ adminBatch }: { adminBatch?: string }) {
                 <span style={{ color: 'var(--muted)', fontSize: 12 }}>{meta.label} · {meta.hint}</span>
                 <span className="spacer" />
                 <span className={`pill ${valid ? 'on' : 'off'}`}>{valid ? 'Calibrado' : 'Sin calibrar'}</span>
+              </div>
+
+              <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>
+                Estándar S7-1200: crudo 0–27648 = 0–{meta.full} {meta.unit}. Ajuste el punto real si el módulo usa 4–20 mA.
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>

@@ -184,12 +184,13 @@ export default function App() {
         // Solo mostrar teclado automaticamente en el panel de admin (configuracion)
         const inAdmin = !!t.closest('.admin-panel');
         if (!inAdmin) return;
-        const mode = t.inputMode || (t.type === 'number' ? 'numeric' : 'text');
+        const inputMode = (t.inputMode || '').toLowerCase();
+        const numeric = inputMode === 'numeric' || inputMode === 'decimal' || t.type === 'number';
         const kbPref = localStorage.getItem('keyboard_mode') || 'integrated';
         if (kbPref === 'windows') {
           (window as any).__TAURI__?.core?.invoke?.('show_touch_keyboard')?.catch?.(() => {});
         } else {
-          setKbLayout(mode === 'numeric' ? 'numeric' : 'text');
+          setKbLayout(numeric ? 'numeric' : 'text');
           setKbVisible(true);
         }
       }
@@ -615,7 +616,7 @@ export default function App() {
           <span className="pill warn" style={{ fontSize: 11 }}>Paro de emergencia no disponible</span>
         )}
         <span className="spacer" />
-        <span style={{ color: 'var(--muted-2)', fontSize: 11 }}>Offline-first · Windows 11 · v1.3.0 · Ctrl+Shift+K GodMode · Ctrl+Shift+M Manual</span>
+        <span style={{ color: 'var(--muted-2)', fontSize: 11 }}>Offline-first · Windows 11 · v1.3.1 · Ctrl+Shift+K GodMode · Ctrl+Shift+M Manual</span>
       </footer>
 
       <ReprintPopup open={showReprint} onClose={() => setShowReprint(false)} />

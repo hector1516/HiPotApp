@@ -66,7 +66,11 @@ function insertKey(key: string) {
     'value',
   )?.set;
   nativeSetter?.call(el, newVal);
-  el.selectionStart = el.selectionEnd = newCursor;
+  try {
+    el.selectionStart = el.selectionEnd = newCursor;
+  } catch {
+    // type="number" no admite selección; el valor ya quedó escrito.
+  }
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
@@ -78,7 +82,11 @@ function clearField() {
     'value',
   )?.set;
   nativeSetter?.call(el, '');
-  el.selectionStart = el.selectionEnd = 0;
+  try {
+    el.selectionStart = el.selectionEnd = 0;
+  } catch {
+    // type="number" no admite selección; el valor ya quedó limpio.
+  }
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 

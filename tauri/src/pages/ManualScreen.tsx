@@ -142,20 +142,8 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       <div className="stack" style={{ gap: 8 }}>
         <div className="rail-eyebrow">Hipot manual</div>
         <div style={{ fontSize: 11, color: 'var(--on-rail-muted)' }}>
-          Receta: {detail?.hipot_voltage ?? '—'} V · {detail?.hipot_current_max ?? '—'} mA · {detail?.hipot_time ?? '—'} s
+          Controles de inicio, paro y estado en el panel principal.
         </div>
-        <div className="row" style={{ gap: 8 }}>
-          <button className="btn ok" style={{ flex: 1 }} onClick={() => setPending('START')}>Iniciar</button>
-          <button className="btn danger" style={{ flex: 1 }} onClick={() => setPending('STOP')}>Detener</button>
-        </div>
-        <button className="btn" style={{ width: '100%' }} onClick={() => hipotCmd('STATUS')}>Consultar estado</button>
-        {hipot && (
-          <div className="rail-status" style={{ alignItems: 'flex-start', fontSize: 11, color: 'var(--on-rail-muted)' }}>
-            <span className={`dot ${hipot.parsed?.pass === false ? 'bad' : hipot.parsed?.pass ? 'ok' : 'warn'}`} />
-            <span className="mono" style={{ wordBreak: 'break-all' }}>{hipot.raw || '—'}</span>
-          </div>
-        )}
-        <SafetyNote compact />
       </div>
 
       <div className="rail-divider" />
@@ -185,7 +173,43 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
 
         {err && <div className="alert">{err}</div>}
 
-        <LiveHardwarePanel hardwareReady={hardwareReady} hipotStatus={hipotStatus.status} />
+        <div className="card" style={{ marginBottom: 12, borderLeft: '4px solid var(--accent)' }}>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <div className="rail-eyebrow" style={{ margin: 0 }}>Hardware manual</div>
+              <h3 style={{ margin: '2px 0 0 0' }}>Hipot 3865</h3>
+            </div>
+            <span className={`pill ${hipotStatus?.connected ? 'on' : 'off'}`}>
+              {hipotStatus?.connected ? 'Serial en línea' : 'Sin conexión'}
+            </span>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8, marginTop: 10 }}>
+            <div className="live-metric"><span>Voltaje receta</span><b>{detail?.hipot_voltage ?? '—'} V</b></div>
+            <div className="live-metric"><span>Corriente máx.</span><b>{detail?.hipot_current_max ?? '—'} mA</b></div>
+            <div className="live-metric"><span>Dwell</span><b>{detail?.hipot_time ?? '—'} s</b></div>
+            <div className="live-metric"><span>Puerto</span><b>{hipotStatus?.port ?? '—'} · {hipotStatus?.baud ?? '—'}</b></div>
+          </div>
+
+          <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <button className="btn ok" onClick={() => setPending('START')}>Iniciar Hipot</button>
+            <button className="btn danger" onClick={() => setPending('STOP')}>Detener</button>
+            <button className="btn" onClick={() => hipotCmd('STATUS')}>Consultar estado</button>
+          </div>
+
+          {hipot && (
+            <div className="rail-status" style={{ marginTop: 8, alignItems: 'flex-start', fontSize: 11 }}>
+              <span className={`dot ${hipot.parsed?.pass === false ? 'bad' : hipot.parsed?.pass ? 'ok' : 'warn'}`} />
+              <span className="mono" style={{ wordBreak: 'break-all' }}>{hipot.raw || '—'}</span>
+            </div>
+          )}
+          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
+            Usa el voltaje, límite de corriente y tiempo de la receta seleccionada. Si faltan, el Hipot no inicia.
+          </div>
+          <SafetyNote compact />
+        </div>
+
+        <LiveHardwarePanel hardwareReady={hardwareReady} hipotStatus={hipotStatus} />
 
         {!recipe ? (
           <div className="card" style={{ textAlign: 'center', padding: 40 }}>
