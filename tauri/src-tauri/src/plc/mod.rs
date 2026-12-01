@@ -524,7 +524,14 @@ pub fn write_bridge_outputs(c: &mut PlcClient, values: &[(&str, bool)]) -> Resul
         }
     }
     c.ag_write(BRIDGE_DB, BRIDGE_OUTPUT_OFFSET, 4, &mut buf)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // FC1 del PLC solo copia Q -> DB100. Para que la salida física cambie,
+    // escribe también el área Q. Si el PLC ya copia DB100.QB a Q, el valor
+    // coincide y no hay conflicto.
+    for (q, value) in values {
+        write_q(c, q, *value)?;
+    }
+    Ok(())
 }
 
 /// Escribe una salida lógica en QB0..QB3 del PLC puente.
@@ -543,7 +550,8 @@ pub fn write_bridge_output(c: &mut PlcClient, q: &str, value: bool) -> Result<()
         buf[0] &= !(1 << bit);
     }
     c.ag_write(BRIDGE_DB, offset, 1, &mut buf)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    write_q(c, q, value)
 }
 
 pub fn read_results(c: &mut PlcClient) -> Value {

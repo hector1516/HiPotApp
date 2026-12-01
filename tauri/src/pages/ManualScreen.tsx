@@ -21,6 +21,8 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const [hipot, setHipot] = useState<{ raw: string; parsed: any } | null>(null);
   const [err, setErr] = useState('');
   const [pending, setPending] = useState<PendingAction>(null);
+  const [hipotDevice, setHipotDevice] = useState('');
+  const [lastHipot, setLastHipot] = useState<Record<string, { raw: string; parsed: any; at: string }>>({});
   const [plcTags, setPlcTags] = useState<any[]>([]);
   const [plcTagsMsg, setPlcTagsMsg] = useState('');
   const [outputMap, setOutputMap] = useState<Record<string, string>>({});
@@ -117,6 +119,13 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       name: c.name, min: c.min, max: c.max, enabled: c.enabled !== false,
     }));
 
+  useEffect(() => {
+    if (!hipotDevice && items.length) setHipotDevice(items[0].name);
+  }, [hipotDevice, items]);
+
+  const selectedHipotDevice = hipotDevice || items[0]?.name || '';
+  const lastHipotResult = selectedHipotDevice ? lastHipot[selectedHipotDevice] : undefined;
+
   const writeOutput = async (key: string, value: boolean) => {
     const r = await invoke<any>('plc_manual_output', { key, value });
     if (r?.error) throw new Error(r.error);
@@ -158,8 +167,10 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       const r = await invoke<any>('hipot_test', { action });
       if (r?.error) throw new Error(r.error);
       setHipot({ raw: r.response ?? '', parsed: r.parsed ?? {} });
+      return r;
     } catch (e: any) {
       setErr(String(e?.message ?? e));
+      return null;
     }
   };
 
@@ -183,7 +194,18 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
         return;
       }
     }
-    await hipotCmd(action);
+    const result = await hipotCmd(action);
+    if (action === 'START' && result?.parsed) {
+      const device = hipotDevice || items[0]?.name || 'GENERAL';
+      setLastHipot(prev => ({
+        ...prev,
+        [device]: {
+          raw: result.response ?? '',
+          parsed: result.parsed ?? {},
+          at: new Date().toLocaleTimeString(),
+        },
+      }));
+    }
   };
 
   const aside = (
@@ -274,11 +296,33 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
             <div className="live-metric"><span>Puerto</span><b>{hipotStatus?.port ?? '—'} · {hipotStatus?.baud ?? '—'}</b></div>
           </div>
 
-          <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div className="field" style={{ flex: '0 1 220px' }}>
+              <label>Dispositivo para Hipot</label>
+              <select className="input" value={selectedHipotDevice} onChange={e => setHipotDevice(e.target.value)}>
+                {items.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
+                {!items.length && <option value="">Sin componentes</option>}
+              </select>
+            </div>
             <button className="btn ok" onClick={() => setPending('START')}>Iniciar Hipot</button>
             <button className="btn danger" onClick={() => setPending('STOP')}>Detener</button>
             <button className="btn" onClick={() => hipotCmd('STATUS')}>Consultar estado</button>
           </div>
+
+          {lastHipotResult && (
+            <div className="card" style={{ marginTop: 10, padding: 8, background: 'var(--surface-2)' }}>
+              <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <b>{selectedHipotDevice} · último Hipot</b>
+                <span className="pill" style={{ fontSize: 10 }}>{lastHipotResult.at}</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: 6, marginTop: 6 }}>
+                <div className="live-metric"><span>Estado</span><b>{lastHipotResult.parsed?.status ?? '—'}</b></div>
+                <div className="live-metric"><span>Voltaje</span><b>{lastHipotResult.parsed?.voltage != null ? `${lastHipotResult.parsed.voltage} V` : '—'}</b></div>
+                <div className="live-metric"><span>Corriente</span><b>{lastHipotResult.parsed?.current != null ? `${lastHipotResult.parsed.current} mA` : '—'}</b></div>
+                <div className="live-metric"><span>Tiempo</span><b>{lastHipotResult.parsed?.duration != null ? `${lastHipotResult.parsed.duration} s` : '—'}</b></div>
+              </div>
+            </div>
+          )}
 
           {hipot && (
             <div className="rail-status" style={{ marginTop: 8, alignItems: 'flex-start', fontSize: 11 }}>
@@ -288,6 +332,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
           )}
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
             Usa el voltaje, límite de corriente y tiempo de la receta seleccionada. Si faltan, el Hipot no inicia.
+            El Hipot se aplica a la unidad completa; el resultado se guarda asociado al dispositivo seleccionado.
           </div>
           <SafetyNote compact />
         </div>
