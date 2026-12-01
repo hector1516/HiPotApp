@@ -426,7 +426,8 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
             </table>
           </div>
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
-            Cada ON escribe la salida física del PLC. Use <b>Todo OFF</b> al terminar.
+            Cada ON escribe DB100.QB y también intenta Q física. Si Q no cambia, agregue en FC1:
+            <code> "QB0" := "DB100".QB0; </code> y lo mismo para QB1–QB3.
           </div>
         </div>
 
