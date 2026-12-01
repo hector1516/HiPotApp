@@ -383,30 +383,59 @@ pub fn run_test(
     }))
 }
 
+fn create_temp_file(cfg: &HipotConfig, n: u32) -> Result<(), String> {
+    let mut errors: Vec<String> = Vec::new();
+
+    // Orden normal: nombrar la memoria y luego cargarla.
+    match send_raw(cfg, &format!("FN {},{}", n, TEMP_NAME)) {
+        Ok(_) => return Ok(()),
+        Err(e) => errors.push(format!("FN: {}", e)),
+    }
+
+    // Un Hipot nuevo puede rechazar FN hasta que la memoria esté cargada.
+    let _ = send_raw(cfg, &format!("FL {}", n));
+    match send_raw(cfg, &format!("FN {},{}", n, TEMP_NAME)) {
+        Ok(_) => return Ok(()),
+        Err(e) => errors.push(format!("FL+FN: {}", e)),
+    }
+
+    // Último recurso para equipos nuevos: guardar como archivo nuevo.
+    match send_raw(cfg, &format!("FSA {},{}", n, TEMP_NAME)) {
+        Ok(_) => return Ok(()),
+        Err(e) => errors.push(format!("FSA: {}", e)),
+    }
+
+    Err(errors.join(" | "))
+}
+
 fn ensure_temp_file(cfg: &HipotConfig) -> Result<u32, String> {
     let mut last_error: Option<String> = None;
-    // Busca un bloque libre cercano al final de la memoria. La versión anterior
-    // solo probaba 1998–2000 y fallaba si esos tres ya estaban ocupados.
-    for n in (1950..=TEMP_FILE).rev() {
+    // Busca un bloque libre cercano al final de la memoria y luego los primeros
+    // bloques, que es donde suele estar libre un equipo nuevo.
+    for n in (1950..=TEMP_FILE).rev().chain(1..=10) {
         match file_name(cfg, n) {
             Some(name) if name.to_uppercase().contains(TEMP_NAME) => {
-                send_raw(cfg, &format!("FL {}", n))?;
-                return Ok(n);
+                match send_raw(cfg, &format!("FL {}", n)) {
+                    Ok(_) => return Ok(n),
+                    Err(e) => last_error = Some(format!("memoria {}: FL: {}", n, e)),
+                }
             }
             Some(_) => continue,
             None => {
-                match send_raw(cfg, &format!("FN {},{}", n, TEMP_NAME)) {
+                match create_temp_file(cfg, n) {
                     Ok(_) => {
-                        send_raw(cfg, &format!("FL {}", n))?;
-                        return Ok(n);
+                        match send_raw(cfg, &format!("FL {}", n)) {
+                            Ok(_) => return Ok(n),
+                            Err(e) => last_error = Some(format!("memoria {}: FL: {}", n, e)),
+                        }
                     }
-                    Err(e) => last_error = Some(format!("FN {}: {}", n, e)),
+                    Err(e) => last_error = Some(format!("memoria {}: {}", n, e)),
                 }
             }
         }
     }
     Err(format!(
-        "Hipot: no se pudo preparar el archivo temporal HIPOTAPP (memoria llena o acceso remoto bloqueado). Último error: {}",
+        "Hipot: no se pudo preparar el archivo temporal HIPOTAPP (equipo nuevo, memoria llena o acceso remoto bloqueado). Último error: {}",
         last_error.unwrap_or_else(|| "sin respuesta".to_string())
     ))
 }

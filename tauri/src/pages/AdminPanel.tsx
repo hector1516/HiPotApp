@@ -1419,8 +1419,47 @@ function LabelsTab() {
   const [objs, setObjs] = useState<LObj[] | null>(null);
   const [msg, setMsg] = useState('');
   const [key, setKey] = useState(0);
+  const [printer, setPrinter] = useState({ ip: '', port: '9100', name: 'Zebra ZT231' });
   const load = () => invoke<any[]>('template_list').then(setList).catch(() => setList([]));
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    invoke<any>('get_config')
+      .then(c => setPrinter({
+        ip: c?.printer_ip || '',
+        port: c?.printer_port || '9100',
+        name: c?.printer_name || 'Zebra ZT231',
+      }))
+      .catch(() => {});
+  }, []);
+  const savePrinter = async () => {
+    try {
+      const r = await invoke<string>('set_config', {
+        values: {
+          printer_ip: printer.ip.trim(),
+          printer_port: String(printer.port || '9100').trim(),
+          printer_name: printer.name.trim() || 'Zebra ZT231',
+          printer_model: 'Zebra ZT231',
+        },
+      });
+      if (r !== 'saved') throw new Error(r);
+      setMsg('Impresora guardada');
+    } catch (e: any) {
+      setMsg(`Error al guardar impresora: ${String(e?.message ?? e)}`);
+    }
+  };
+  const testPrinter = async () => {
+    try {
+      const r = await invoke<string>('print_test_zebra', {
+        printerIp: printer.ip.trim(),
+        printerPort: Number(printer.port) || 9100,
+        printerName: printer.name.trim() || 'Zebra ZT231',
+      });
+      if (r !== 'OK') throw new Error(r);
+      setMsg('Prueba enviada a la Zebra');
+    } catch (e: any) {
+      setMsg(`Error de impresión: ${String(e?.message ?? e)}`);
+    }
+  };
   const openNew = () => { setSelId(null); setObjs(null); setName('Nueva plantilla'); setIsDef(false); setKey(k => k + 1); };
   const openTpl = async (id: number) => {
     try {
@@ -1450,7 +1489,33 @@ function LabelsTab() {
   return (
     <div style={{ minWidth: 0 }}>
       <h2 className="page-title" style={{ marginBottom: 14 }}>Etiquetas Zebra</h2>
-      {msg && <div className="toast-err" style={{ background: msg.startsWith('Plantilla') ? '#e6f4ea' : undefined, borderColor: msg.startsWith('Plantilla') ? '#a8d0b4' : undefined, color: msg.startsWith('Plantilla') ? 'var(--ok)' : undefined }}>{msg}</div>}
+      {msg && <div className="toast-err" style={{ background: msg.startsWith('Plantilla') || msg.startsWith('Impresora') || msg.startsWith('Prueba') ? '#e6f4ea' : undefined, borderColor: msg.startsWith('Plantilla') || msg.startsWith('Impresora') || msg.startsWith('Prueba') ? '#a8d0b4' : undefined, color: msg.startsWith('Plantilla') || msg.startsWith('Impresora') || msg.startsWith('Prueba') ? 'var(--ok)' : undefined }}>{msg}</div>}
+      <div className="card" style={{ marginBottom: 10 }}>
+        <h3 style={{ margin: '0 0 8px 0', fontSize: 14 }}>Impresora Zebra ZT231 · Ethernet</h3>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div className="field" style={{ flex: '1 1 170px' }}>
+            <label>IP</label>
+            <input className="input" value={printer.ip} placeholder="192.168.1.15"
+              onChange={e => setPrinter({ ...printer, ip: e.target.value })} />
+          </div>
+          <div className="field" style={{ flex: '0 1 110px' }}>
+            <label>Puerto</label>
+            <input className="input" inputMode="numeric" value={printer.port} placeholder="9100"
+              onChange={e => setPrinter({ ...printer, port: e.target.value })} />
+          </div>
+          <div className="field" style={{ flex: '1 1 190px' }}>
+            <label>Nombre Windows</label>
+            <input className="input" value={printer.name}
+              onChange={e => setPrinter({ ...printer, name: e.target.value })} />
+          </div>
+          <button className="btn primary" onClick={savePrinter}>Guardar impresora</button>
+          <button className="btn" onClick={testPrinter}>Probar impresión</button>
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
+          Para ZPL directo use el puerto <b>9100</b>. Si la impresora está en <b>emulación PDF</b>,
+          cambie la emulación a ZPL o la etiqueta no saldrá. El puerto 6101 no es el puerto raw estándar.
+        </div>
+      </div>
       <div className="card" style={{ marginBottom: 10 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
           <select className="input" style={{ maxWidth: 260, flex: '1 1 200px' }} value={selId ?? ''} onChange={e => e.target.value ? openTpl(+e.target.value) : openNew()}>

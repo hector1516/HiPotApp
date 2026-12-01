@@ -19,8 +19,28 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const [hipot, setHipot] = useState<{ raw: string; parsed: any } | null>(null);
   const [err, setErr] = useState('');
   const [pending, setPending] = useState<PendingAction>(null);
+  const [plcTags, setPlcTags] = useState<any[]>([]);
+  const [plcTagsMsg, setPlcTagsMsg] = useState('');
   const devices = useDevices();
   const hipotStatus = devices.data.hipot ?? { connected: false };
+
+  const loadPlcTags = () => {
+    invoke<any[]>('plc_tags_list')
+      .then(rows => {
+        setPlcTags(Array.isArray(rows) ? rows : []);
+        setPlcTagsMsg('');
+      })
+      .catch(e => {
+        setPlcTags([]);
+        setPlcTagsMsg(String(e?.message ?? e));
+      });
+  };
+
+  useEffect(() => {
+    loadPlcTags();
+    const id = window.setInterval(loadPlcTags, 5000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     invoke('plc_set_mode', { mode: 2 }).catch(() => {});
@@ -210,6 +230,52 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
         </div>
 
         <LiveHardwarePanel hardwareReady={hardwareReady} hipotStatus={hipotStatus} />
+
+        <div className="card" style={{ marginTop: 12, minWidth: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+            <div>
+              <div className="rail-eyebrow" style={{ margin: 0 }}>Lectura directa</div>
+              <h3 style={{ margin: '2px 0 0 0' }}>Variables PLC configuradas</h3>
+            </div>
+            <button className="btn sm" onClick={loadPlcTags}>Actualizar</button>
+          </div>
+          {plcTagsMsg && <div className="alert warn" style={{ marginBottom: 8 }}>{plcTagsMsg}</div>}
+          <div style={{ overflow: 'auto', maxHeight: 260 }}>
+            <table className="grid" style={{ minWidth: 620 }}>
+              <thead>
+                <tr><th>Nombre</th><th>DB</th><th>Offset</th><th>Tipo</th><th>Online</th><th>Valor</th></tr>
+              </thead>
+              <tbody>
+                {plcTags.map((t: any) => (
+                  <tr key={t.id ?? t.name}>
+                    <td><b>{t.name}</b></td>
+                    <td>DB{t.db}</td>
+                    <td>{t.offset}</td>
+                    <td><span className="pill" style={{ fontSize: 11 }}>{t.type}</span></td>
+                    <td>
+                      <span className={`pill ${t.online ? 'on' : 'off'}`} style={{ fontSize: 11 }}>
+                        {t.online ? 'En línea' : 'Sin lectura'}
+                      </span>
+                    </td>
+                    <td className="mono">
+                      {t.value !== null && t.value !== undefined ? String(t.value) : '—'}
+                      {!t.online && t.error && (
+                        <div title={String(t.error)} style={{ fontSize: 10, color: 'var(--bad)', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {String(t.error)}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {!plcTags.length && (
+                  <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--muted)' }}>
+                    Sin variables. Use Configuración → PLC → Cargar DB100.
+                  </td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
 
         {!recipe ? (
           <div className="card" style={{ textAlign: 'center', padding: 40 }}>

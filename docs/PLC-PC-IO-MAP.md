@@ -5,6 +5,10 @@
 
 ## DB100
 
+> Confirmado con `HIPOT PLC 2.pdf` (FC1, OB1 y DB100): FC1 copia
+> `IB0–IB3 → DB100.DBB0–DBB3`, `QB0–QB3 → DB100.DBB4–DBB7` y
+> `AIW0–AIW3 → DB100.DBW8/10/12/14`. OB1 solo llama FC1.
+
 | Offset | Campo | Tipo | Contenido |
 |---|---|---|---|
 | 0.0 | `IB0` | Byte | Entradas digitales 0 |
@@ -77,12 +81,34 @@ Sin entradas asignadas actualmente.
 
 | Canal | Rango | Módulo | Campo DB100 |
 |---|---|---|---|
-| IA1 | 0–1 A | A2 `CML-10` | `IW100` (confirmar) |
-| IA2 | 0–10 A | A3 `CML-10` | `IW102` (confirmar) |
-| IA3 | 0–20 A | A4 `CMT-30` | `IW104` (confirmar) |
-| IA4 | 0–220 VAC | A1 `VM-AO-S` | `IW106` (confirmar) |
+| IA1 | 0–1 A | A2 `CML-10` | `IW100` |
+| IA2 | 0–10 A | A3 `CML-10` | `IW102` |
+| IA3 | 0–20 A | A4 `CMT-30` | `IW104` |
+| IA4 | 0–220 VAC | A1 `VM-AO-S` | `IW106` |
 
-Pendiente: confirmar con `FC1` que los campos `IW100/102/104/106` correspondan en ese orden a IA1/IA2/IA3/IA4.
+`FC1` confirma el orden `AIW0/AIW1/AIW2/AIW3` → `IW100/IW102/IW104/IW106`.
+La asignación IA1–IA4 coincide con el diagrama de tablero: A2 0–1 A, A3 0–10 A,
+A4 0–20 A y A1 0–220 VAC.
+
+### Expansión a bits
+
+Los bytes del DB100 se leen como byte/word, pero la app puede usar bits
+individuales con `BOOL` en el mismo offset:
+
+| Byte DB100 | Bits | Direcciones |
+|---|---|---|
+| `DBB0` | `IB0` | `I0.0–I0.7` |
+| `DBB1` | `IB1` | `I1.0–I1.7` |
+| `DBB2` | `IB2` | `I2.0–I2.7` |
+| `DBB3` | `IB3` | `I3.0–I3.7` |
+| `DBB4` | `QB0` | `Q0.0–Q0.7` |
+| `DBB5` | `QB1` | `Q1.0–Q1.7` |
+| `DBB6` | `QB2` | `Q2.0–Q2.7` |
+| `DBB7` | `QB3` | `Q3.0–Q3.7` |
+
+Así una etiqueta vieja `DB100.DBX4.0` es `BOOL`, offset `4`, bit `0`;
+no es un WORD.
+
 
 ## Lógica de software
 
