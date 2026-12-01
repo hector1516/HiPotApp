@@ -18,7 +18,13 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const [voltage, setVoltage] = useState(120);
   const [active, setActive] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, number>>({});
+  const [testSeconds, setTestSeconds] = useState(20);
+  const [remaining, setRemaining] = useState(0);
+  const [lastResults, setLastResults] = useState<Record<string, { value: number | null; raw?: number; at: string; seconds: number }>>({});
   const [hipot, setHipot] = useState<{ raw: string; parsed: any } | null>(null);
+  const [hipotVoltage, setHipotVoltage] = useState('1500');
+  const [hipotCurrent, setHipotCurrent] = useState('5');
+  const [hipotTime, setHipotTime] = useState('10');
   const [err, setErr] = useState('');
   const [pending, setPending] = useState<PendingAction>(null);
   const [hipotDevice, setHipotDevice] = useState('');
@@ -114,6 +120,13 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     invoke<any>('get_recipe_by_model', { model: recipe.model }).then(setDetail).catch(() => setDetail(null));
   }, [recipe?.model]);
 
+  useEffect(() => {
+    if (!detail) return;
+    setHipotVoltage(String(detail.hipot_voltage ?? 1500));
+    setHipotCurrent(String(detail.hipot_current_max ?? 5));
+    setHipotTime(String(detail.hipot_time ?? 10));
+  }, [detail?.id]);
+
   const items: { name: string; min: number; max: number; enabled: boolean }[] =
     (detail?.components ?? []).map((c: any) => ({
       name: c.name, min: c.min, max: c.max, enabled: c.enabled !== false,
@@ -133,22 +146,34 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
 
   const testOne = async (name: string, max: number) => {
     if (active) return;
-    setActive(name); setErr('');
+    const total = Math.max(1, Math.floor(Number(testSeconds) || 20));
+    setActive(name); setErr(''); setRemaining(total);
     const outputKey = name.toUpperCase() === 'DEFROST' ? 'HEATERS' : name.toUpperCase();
     const rangeKey = max <= 1 ? 'RANGE_1A' : max <= 10 ? 'RANGE_10A' : 'RANGE_20A';
     const channel = max <= 1 ? 'IA1' : max <= 10 ? 'IA2' : 'IA3';
+    const rawIndex = channel === 'IA1' ? 0 : channel === 'IA2' ? 1 : 2;
     const voltageKey = voltage < 150 ? 'KM2_120' : 'KM1_220';
     const otherVoltageKey = voltage < 150 ? 'KM1_220' : 'KM2_120';
+    let lastValue: number | null = null;
+    let lastRaw: number | undefined;
     try {
       await writeOutput(otherVoltageKey, false);
       await writeOutput(voltageKey, true);
       await writeOutput(rangeKey, true);
       await writeOutput(outputKey, true);
-      await new Promise(res => setTimeout(res, 1200));
-      const io = await invoke<any>('plc_io_status');
-      const value = io?.analog?.[channel];
-      if (typeof value === 'number' && Number.isFinite(value)) {
-        setValues(v => ({ ...v, [name]: value }));
+      const started = Date.now();
+      while (Date.now() - started < total * 1000) {
+        await new Promise(res => setTimeout(res, 500));
+        const elapsed = (Date.now() - started) / 1000;
+        setRemaining(Math.max(0, Math.ceil(total - elapsed)));
+        const io = await invoke<any>('plc_io_status');
+        const value = io?.analog?.[channel];
+        const raw = Array.isArray(io?.raw_analog) ? io.raw_analog[rawIndex] : undefined;
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          lastValue = value;
+          setValues(v => ({ ...v, [name]: value }));
+        }
+        if (typeof raw === 'number') lastRaw = raw;
       }
       await devices.refresh();
     } catch (e: any) {
@@ -158,6 +183,11 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       try { await writeOutput(rangeKey, false); } catch {}
       try { await writeOutput(voltageKey, false); } catch {}
       await devices.refresh().catch(() => {});
+      setLastResults(prev => ({
+        ...prev,
+        [name]: { value: lastValue, raw: lastRaw, at: new Date().toLocaleTimeString(), seconds: total },
+      }));
+      setRemaining(0);
       setActive(null);
     }
   };
@@ -179,11 +209,11 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     setPending(null);
     if (!action) return;
     if (action === 'START') {
-      const v = Number(detail?.hipot_voltage ?? 0);
-      const i = Number(detail?.hipot_current_max ?? 0);
-      const t = Number(detail?.hipot_time ?? 0);
+      const v = Number(hipotVoltage);
+      const i = Number(hipotCurrent);
+      const t = Number(hipotTime);
       if (v <= 0 || i <= 0 || t <= 0) {
-        setErr('La receta no tiene voltaje, corriente y tiempo Hipot configurados.');
+        setErr('Configure voltaje, corriente y tiempo Hipot antes de iniciar.');
         return;
       }
       try {
@@ -294,6 +324,24 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
             <div className="live-metric"><span>Corriente máx.</span><b>{detail?.hipot_current_max ?? '—'} mA</b></div>
             <div className="live-metric"><span>Dwell</span><b>{detail?.hipot_time ?? '—'} s</b></div>
             <div className="live-metric"><span>Puerto</span><b>{hipotStatus?.port ?? '—'} · {hipotStatus?.baud ?? '—'}</b></div>
+          </div>
+
+          <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div className="field" style={{ flex: '1 1 130px' }}>
+              <label>Voltaje Hipot (V)</label>
+              <input className="input" inputMode="decimal" value={hipotVoltage}
+                onChange={e => setHipotVoltage(e.target.value)} />
+            </div>
+            <div className="field" style={{ flex: '1 1 130px' }}>
+              <label>Corriente (mA)</label>
+              <input className="input" inputMode="decimal" value={hipotCurrent}
+                onChange={e => setHipotCurrent(e.target.value)} />
+            </div>
+            <div className="field" style={{ flex: '1 1 110px' }}>
+              <label>Tiempo (s)</label>
+              <input className="input" inputMode="decimal" value={hipotTime}
+                onChange={e => setHipotTime(e.target.value)} />
+            </div>
           </div>
 
           <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -434,6 +482,19 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
           <AppVariableMap compact />
         </div>
 
+        <div className="card" style={{ marginTop: 12, marginBottom: 12, minWidth: 0 }}>
+          <div className="row" style={{ alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+            <div className="field" style={{ flex: '0 1 180px' }}>
+              <label>Duración de prueba manual (s)</label>
+              <input className="input" inputMode="numeric" value={testSeconds}
+                onChange={e => setTestSeconds(Math.max(1, Math.min(3600, Number(e.target.value) || 20)))} />
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+              Valor por defecto: 20 s. Aplica al botón <b>Probar</b> de cada dispositivo.
+            </div>
+          </div>
+        </div>
+
         {!recipe ? (
           <div className="card" style={{ textAlign: 'center', padding: 40 }}>
             <div className="page-title" style={{ fontSize: 18 }}>Seleccione una receta</div>
@@ -443,6 +504,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
             {items.map(c => {
               const v = values[c.name];
+              const last = lastResults[c.name];
               const measuring = active === c.name;
               const busy = !!active;
               return (
@@ -462,11 +524,16 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
                     <b style={{ fontSize: 14 }}>{c.name}</b>
                     <span className={`pill ${measuring ? 'accent' : ''}`}>
-                      {measuring ? 'Midiendo' : `${c.min}–${c.max} A`}
+                      {measuring ? `${remaining}s restantes` : `${c.min}–${c.max} A`}
                     </span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0' }}>
                     <Gauge label={c.name} value={v ?? 0} min={c.min} max={c.max} size={124} />
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', minHeight: 32, marginTop: 4 }}>
+                    {last
+                      ? <>Último: <b>{last.value === null ? 'sin lectura' : `${last.value.toFixed(3)} A`}</b><br />{last.at} · {last.seconds} s · RAW {last.raw ?? '—'}</>
+                      : 'Sin prueba registrada'}
                   </div>
                   <button
                     className={`btn ${measuring ? '' : 'primary'}`}
@@ -474,7 +541,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                     disabled={busy || !c.enabled}
                     onClick={() => testOne(c.name, c.max)}
                   >
-                    {measuring ? 'Midiendo…' : 'Probar'}
+                    {measuring ? `Midiendo… ${remaining}s` : `Probar ${testSeconds}s`}
                   </button>
                 </motion.div>
               );

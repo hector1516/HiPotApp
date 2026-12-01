@@ -529,7 +529,12 @@ pub fn write_bridge_outputs(c: &mut PlcClient, values: &[(&str, bool)]) -> Resul
     // escribe también el área Q. Si el PLC ya copia DB100.QB a Q, el valor
     // coincide y no hay conflicto.
     for (q, value) in values {
-        write_q(c, q, *value)?;
+        write_q(c, q, *value).map_err(|e| {
+            format!(
+                "DB100 escrito, pero la salida {} no está disponible: {}. Agregue en FC1: QB0 := DB100.QB0;",
+                q, e
+            )
+        })?;
     }
     Ok(())
 }
@@ -551,7 +556,12 @@ pub fn write_bridge_output(c: &mut PlcClient, q: &str, value: bool) -> Result<()
     }
     c.ag_write(BRIDGE_DB, offset, 1, &mut buf)
         .map_err(|e| e.to_string())?;
-    write_q(c, q, value)
+    write_q(c, q, value).map_err(|e| {
+        format!(
+            "DB100 escrito, pero la salida {} no está disponible: {}. Agregue en FC1: QB0 := DB100.QB0;",
+            q, e
+        )
+    })
 }
 
 pub fn read_results(c: &mut PlcClient) -> Value {
