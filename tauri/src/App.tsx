@@ -5,6 +5,7 @@ import { TestScreen } from './pages/TestScreen';
 import { ResultScreen } from './pages/ResultScreen';
 import { AdminPanel } from './pages/AdminPanel';
 import { ManualScreen } from './pages/ManualScreen';
+import { HipotScreen } from './pages/HipotScreen';
 import { LiveScreen } from './pages/LiveScreen';
 import { LogicScreen } from './pages/LogicScreen';
 import { UpdateNotification } from './components/UpdateNotification';
@@ -26,7 +27,7 @@ import { listen } from '@tauri-apps/api/event';
 import { AUTO_STEPS, stepNumber } from './config/autoSteps';
 
 // Router principal: HOME -> TEST -> RESULT + ADMIN (doc 02 flujo operador).
-type View = 'home' | 'test' | 'result' | 'admin' | 'manual' | 'live' | 'logic';
+type View = 'home' | 'test' | 'result' | 'admin' | 'manual' | 'hipot' | 'live' | 'logic';
 
 export default function App() {
   const [view, setView] = useState<View>('home');
@@ -544,6 +545,7 @@ export default function App() {
         <button className="btn" disabled={cycleActive} onClick={() => setShowReprint(true)}>Reimprimir</button>
         <button className="btn" disabled={cycleActive} onClick={() => setShowLog(true)}>Log</button>
         <button className="btn" disabled={cycleActive} onClick={() => setGateTarget('manual')} title="Modo manual (Ctrl+Shift+M)">Manual</button>
+        <button className="btn" disabled={cycleActive} onClick={() => setView('hipot')} title="Proceso Hipot 3865">Hipot</button>
         <button className="btn" disabled={cycleActive} onClick={() => setView('live')} title="Vista Live de instrumentos">Live</button>
         <button className="btn" disabled={cycleActive} onClick={() => setView('logic')} title="Flujo de la secuencia en tiempo real">Lógica</button>
         <button className="btn accent" disabled={cycleActive} onClick={() => setGateTarget('config')} title="Escanea gafete o Ctrl+Shift+K">Configurar</button>
@@ -627,6 +629,7 @@ export default function App() {
         )}
         {view === 'admin' && <AdminPanel onBack={reset} adminBatch={adminBatch} />}
         {view === 'manual' && <ManualScreen onBack={reset} hardwareReady={health} />}
+        {view === 'hipot' && <HipotScreen onBack={() => setView('home')} recipe={recipe} hardwareReady={health} />}
         {view === 'live' && <LiveScreen onBack={() => setView('home')} hardwareReady={health} phase={phase} limits={limits} values={values} components={recipe?.components ?? []} />}
         {view === 'logic' && <LogicScreen onBack={() => setView('home')} adminBatch={adminBatch} />}
           </motion.div>

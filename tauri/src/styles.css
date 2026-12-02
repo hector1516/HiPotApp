@@ -2255,3 +2255,60 @@ body.gauge-zoom-open { overflow: hidden; }
 .btn.ok .hold-btn-fill { background: var(--ok); opacity: .24; }
 .btn.accent .hold-btn-fill { background: var(--accent); opacity: .34; }
 .hold-btn:active { transform: scale(.99); }
+
+/* Consola Hipot: valor grande y resultado de prueba */
+.hipot-screen { max-width: 1180px; margin: 0 auto; }
+.hipot-console {
+  min-height: 390px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 28px;
+  border: 2px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  transition: border-color .2s ease, background .2s ease;
+}
+.hipot-console.running { border-color: var(--accent); background: var(--accent-soft); }
+.hipot-console.pass { border-color: var(--ok); background: var(--ok-bg); }
+.hipot-console.fail { border-color: var(--bad); background: var(--bad-bg); }
+.hipot-status {
+  font-family: var(--font-display);
+  font-size: clamp(46px, 7vw, 96px);
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: .06em;
+  color: var(--muted);
+}
+.hipot-console.running .hipot-status { color: var(--accent); }
+.hipot-console.pass .hipot-status { color: var(--ok); }
+.hipot-console.fail .hipot-status { color: var(--bad); }
+.hipot-value {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: clamp(72px, 13vw, 176px);
+  line-height: .95;
+  font-weight: 900;
+  letter-spacing: -.04em;
+  color: var(--text);
+}
+.hipot-console.running .hipot-value { color: var(--accent); }
+.hipot-console.pass .hipot-value { color: var(--ok); }
+.hipot-console.fail .hipot-value { color: var(--bad); }
+.hipot-unit { font-size: .28em; letter-spacing: 0; opacity: .75; }
+.hipot-current {
+  font-family: var(--font-display);
+  font-size: clamp(26px, 3.5vw, 48px);
+  font-weight: 800;
+  color: var(--text-2);
+}
+.hipot-current span { font-size: .65em; font-weight: 700; color: var(--muted); }
+.hipot-caption { margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
+@media (max-width: 720px) {
+  .hipot-console { min-height: 300px; padding: 18px; }
+  .hipot-value { font-size: clamp(58px, 17vw, 110px); }
+}

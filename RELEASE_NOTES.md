@@ -1,21 +1,22 @@
-# HiPotApp v1.4.5 — Etiqueta manual e impresión en secuencia
+# HiPotApp v1.4.6 — Pantalla Hipot y apagado automático
 
 > **Release de banco.** Validar en hardware antes de producción. Watchdog/HIL
 > siguen pendientes; `GODMODE` se conserva por decisión del usuario.
 
-## Etiqueta manual
+## Pantalla Hipot
 
-- Botón `Imprimir etiqueta`.
-- Campos `Serie` y `Lote / batch`.
-- Imprime modelo, voltaje, valores, duración, estado, fecha y hora.
-- Los datos faltantes salen en blanco; no bloquean la impresión.
-- Indica qué campos quedaron vacíos.
-- La secuencia imprime automáticamente al terminar correctamente.
+- Valor real de voltaje en grande y corriente en mA.
+- PASS verde, FAIL rojo, estados de proceso visibles.
+- Lectura directa del `TD?` cada 500 ms.
+- Inicio con retención de 2 s, detener y imprimir resultado.
+- Botones de diagnóstico iguales a Configuración → Hipot.
+- Al terminar en PASS imprime automáticamente una etiqueta con V y mA.
 
 ## Apagado
 
-- La prueba manual apaga salida, rango y voltaje al terminar.
-- La secuencia apaga todo al finalizar o si se cancela.
+- Manual individual y secuencia apagan todas las salidas al terminar.
+- Automático apaga al final, en fallo de Hipot, aborto, error o timeout.
+- Si falla el apagado, se registra `PLC / cycle_off`.
 
 ## Verificación
 

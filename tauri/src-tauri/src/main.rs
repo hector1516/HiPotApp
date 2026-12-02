@@ -1798,6 +1798,25 @@ fn plc_manual_output(key: String, value: bool) -> serde_json::Value {
     }
 }
 
+/// Apagado seguro sin pasar por el guard de TEST_RUNNING. Uso interno del
+/// ciclo automático: debe poder apagar al final aunque la secuencia siga marcada.
+fn all_outputs_off_impl() -> Result<usize, String> {
+    let config = get_config();
+    if !config_flag("plc_enabled") {
+        return Ok(0);
+    }
+    let map = output_map::OutputMap::from_config(&config);
+    let mut addresses = map.all_addresses();
+    addresses.extend(output_map::OutputMap::defaults().all_addresses());
+    addresses.sort();
+    addresses.dedup();
+    let cfg = plc::config_from(&config);
+    let mut client = plc::connect(&cfg, 1500)?;
+    let values: Vec<(&str, bool)> = addresses.iter().map(|q| (q.as_str(), false)).collect();
+    plc::write_bridge_outputs(&mut client, &values)?;
+    Ok(addresses.len())
+}
+
 #[tauri::command]
 fn plc_manual_all_off() -> serde_json::Value {
     if TEST_RUNNING.load(Ordering::SeqCst) {
@@ -2274,6 +2293,15 @@ fn run_test_cycle_blocking(
             }),
         );
         let _ = db::repo::set_final_status(execution_id, "BAD");
+        // Aunque el ciclo se detenga antes de la fase eléctrica, no debe quedar
+        // ninguna salida energizada de una prueba anterior.
+        if let Err(e) = all_outputs_off_impl() {
+            let _ = db::repo::log_add(
+                "WARN", "PLC", "cycle_off",
+                Some("No se pudieron apagar todas las salidas al terminar Hipot"),
+                Some(execution_id), None, None, None, false, Some(&e),
+            );
+        }
         let duration = started.elapsed().as_secs_f64();
         let result = serde_json::json!({
             "execution_id": execution_id,
@@ -2386,6 +2414,15 @@ fn run_test_cycle_blocking(
             "message": fin_message,
         }),
     );
+
+    // Garantía final: salidas apagadas en éxito, fallo, aborto o timeout.
+    if let Err(e) = all_outputs_off_impl() {
+        let _ = db::repo::log_add(
+            "WARN", "PLC", "cycle_off",
+            Some("No se pudieron apagar todas las salidas al terminar el ciclo"),
+            Some(execution_id), None, None, None, false, Some(&e),
+        );
+    }
 
     let result = serde_json::json!({
         "execution_id": execution_id,
@@ -3245,6 +3282,56 @@ fn print_manual_label(data: serde_json::Value) -> Result<serde_json::Value, Stri
 }
 
 #[tauri::command]
+fn print_hipot_result(passed: bool, voltage: f64, current: f64) -> Result<serde_json::Value, String> {
+    if !passed {
+        return Err("No se imprime etiqueta de Hipot si el resultado no es PASS".to_string());
+    }
+    let status = "PASS";
+    let now = chrono::Local::now();
+    let zpl = format!(
+        "^XA\n^PW812\n^LL406\n\
+         ^FO40,30^A0N,36,36^FD HIPOT TEST ^FS\n\
+         ^FO40,80^A0N,84,84^FD {status}^FS\n\
+         ^FO40,190^A0N,54,54^FD {voltage:.1} V^FS\n\
+         ^FO40,260^A0N,54,54^FD {current:.3} mA^FS\n\
+         ^FO40,340^A0N,26,26^FD {date}^FS\n\
+         ^XZ",
+        status = status,
+        voltage = voltage,
+        current = current,
+        date = now.format("%Y-%m-%d %H:%M:%S"),
+    );
+    let config = get_config();
+    let ip = config_text(&config, "printer_ip");
+    let port = config_text(&config, "printer_port")
+        .parse::<u16>()
+        .unwrap_or(9100);
+    let name = config_text(&config, "printer_name");
+    let result = if !ip.trim().is_empty() {
+        print_zpl_ethernet(ip, port, zpl)
+    } else {
+        print_zpl_windows(if name.trim().is_empty() { "Zebra ZT231".to_string() } else { name }, zpl)
+    };
+    let _ = db::repo::log_add(
+        if result == "OK" { "INFO" } else { "ERROR" },
+        "PRINT",
+        "hipot_result",
+        Some(&format!("Hipot PASS · {:.1} V · {:.3} mA", voltage, current)),
+        None,
+        None,
+        None,
+        None,
+        result == "OK",
+        if result == "OK" { None } else { Some(&result) },
+    );
+    if result == "OK" {
+        Ok(serde_json::json!({ "ok": true }))
+    } else {
+        Err(result)
+    }
+}
+
+#[tauri::command]
 fn print_test_zebra(printer_ip: String, printer_port: u16, printer_name: String) -> String {
     let data = serde_json::json!({
         "model": "TEST", "serial_number": "12345", "batch_number": "B001",
@@ -3436,6 +3523,7 @@ fn main() {
             print_zpl_ethernet,
             print_zpl_windows,
             print_manual_label,
+            print_hipot_result,
             print_test_zebra,
             reprint_zebra,
             canvas_to_zpl
