@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { Gauge } from '../components/Gauge';
@@ -35,9 +35,27 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const [outputMap, setOutputMap] = useState<Record<string, string>>({});
   const [outputMeta, setOutputMeta] = useState<{ key: string; label: string }[]>([]);
   const [outBusy, setOutBusy] = useState<string | null>(null);
+  const [batchMode, setBatchMode] = useState<'sequence' | 'all' | null>(null);
+  const [batchRemaining, setBatchRemaining] = useState(0);
+  const [batchDeadline, setBatchDeadline] = useState<number | null>(null);
+  const cancelBatchRef = useRef(false);
   const devices = useDevices();
   const hipotStatus = devices.data.hipot ?? { connected: false };
   const estopActive = devices.data.estop?.active === true;
+
+  useEffect(() => {
+    if (!batchDeadline) return;
+    const tick = () => setBatchRemaining(Math.max(0, Math.ceil((batchDeadline - Date.now()) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [batchDeadline]);
+
+  useEffect(() => {
+    if (!estopActive || !batchMode) return;
+    cancelBatchRef.current = true;
+    invoke('plc_manual_all_off').catch(() => {});
+  }, [estopActive, batchMode]);
 
   const loadPlcTags = () => {
     invoke<any[]>('plc_tags_list')
@@ -77,6 +95,23 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     try {
       const r = await invoke<any>('plc_manual_output', { key, value });
       if (r?.error) throw new Error(r.error);
+      // Confirmación por lectura: no habilitar de nuevo el botón hasta que
+      // DB100/Q refleje el valor solicitado. Evita el doble clic por estado viejo.
+      const q = String(r?.q ?? outputMap[key] ?? '');
+      let confirmed = !q;
+      if (q) {
+        for (let attempt = 0; attempt < 6; attempt++) {
+          await new Promise(res => setTimeout(res, 150));
+          const io = await invoke<any>('plc_io_status');
+          if (io?.outputs?.[q] === value) {
+            confirmed = true;
+            break;
+          }
+        }
+      }
+      if (!confirmed) {
+        setErr(`El PLC no confirmó ${key}${q ? ` (${q})` : ''} = ${value ? 'ON' : 'OFF'}. Revise FC1 y la salida.`);
+      }
       await devices.refresh();
     } catch (e: any) {
       setErr(String(e?.message ?? e));
@@ -108,8 +143,10 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       if (list?.[0]) setRid(list[0].id);
     }).catch(() => {});
     return () => {
+      cancelBatchRef.current = true;
       invoke('plc_set_mode', { mode: 1 }).catch(() => {});
       invoke('plc_abort').catch(() => {});
+      invoke('plc_manual_all_off').catch(() => {});
       invoke('hipot_test', { action: 'STOP' }).catch(() => {});
     };
   }, []);
@@ -141,6 +178,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     (detail?.components ?? []).map((c: any) => ({
       name: c.name, min: c.min, max: c.max, enabled: c.enabled !== false,
     }));
+  const enabledItems = items.filter(c => c.enabled);
 
   useEffect(() => {
     if (!hipotDevice && items.length) setHipotDevice(items[0].name);
@@ -154,7 +192,11 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     if (r?.error) throw new Error(r.error);
   };
 
-  const testOne = async (name: string, max: number) => {
+  const outputKeyFor = (name: string) => name.toUpperCase() === 'DEFROST' ? 'HEATERS' : name.toUpperCase();
+  const fmtAmps = (value: number | null | undefined) =>
+    value == null || !Number.isFinite(value) ? 'N/D' : `${value.toFixed(3)} A`;
+
+  const testOne = async (name: string, max: number, shouldStop?: () => boolean) => {
     if (active) return;
     if (estopActive) {
       setErr('Paro de emergencia activo. Libere el botón físico antes de probar.');
@@ -162,7 +204,12 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     }
     const total = Math.max(1, Math.floor(Number(testSeconds) || 20));
     setActive(name); setErr(''); setRemaining(total);
-    const outputKey = name.toUpperCase() === 'DEFROST' ? 'HEATERS' : name.toUpperCase();
+    setValues(prev => {
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
+    const outputKey = outputKeyFor(name);
     const rangeKey = max <= 1 ? 'RANGE_1A' : max <= 10 ? 'RANGE_10A' : 'RANGE_20A';
     const channel = max <= 1 ? 'IA1' : max <= 10 ? 'IA2' : 'IA3';
     const rawIndex = channel === 'IA1' ? 0 : channel === 'IA2' ? 1 : 2;
@@ -177,6 +224,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       await writeOutput(outputKey, true);
       const started = Date.now();
       while (Date.now() - started < total * 1000) {
+        if (shouldStop?.()) break;
         await new Promise(res => setTimeout(res, 500));
         const elapsed = (Date.now() - started) / 1000;
         setRemaining(Math.max(0, Math.ceil(total - elapsed)));
@@ -206,6 +254,115 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     }
   };
 
+  const runSequence = async () => {
+    if (active || batchMode || estopActive) return;
+    if (!enabledItems.length) {
+      setErr('No hay componentes habilitados en la receta.');
+      return;
+    }
+    const each = Math.max(1, Math.floor(Number(testSeconds) || 20));
+    const total = enabledItems.length * each;
+    if (!await askConfirm(
+      `Probar ${enabledItems.length} dispositivos en secuencia, ${each} s cada uno (${total} s total). ` +
+      'Verifique que el área esté despejada.'
+    )) return;
+    cancelBatchRef.current = false;
+    setErr('');
+    setBatchMode('sequence');
+    setBatchDeadline(Date.now() + total * 1000);
+    try {
+      for (const component of enabledItems) {
+        if (cancelBatchRef.current) break;
+        await testOne(component.name, component.max, () => cancelBatchRef.current);
+      }
+    } finally {
+      setBatchMode(null);
+      setBatchDeadline(null);
+      setBatchRemaining(0);
+      await allOutputsOff();
+    }
+    if (cancelBatchRef.current) setErr('Secuencia detenida. Salidas apagadas.');
+  };
+
+  const runAll = async () => {
+    if (active || batchMode || estopActive) return;
+    if (!enabledItems.length) {
+      setErr('No hay componentes habilitados en la receta.');
+      return;
+    }
+    const total = Math.max(1, Math.floor(Number(testSeconds) || 20));
+    if (!await askConfirm(
+      `Encender ${enabledItems.length} dispositivos al mismo tiempo durante ${total} s con rango 20 A. ` +
+      'Solo el dispositivo del canal de 20 A tendrá lectura válida. Verifique que el área esté despejada.'
+    )) return;
+    const outputKeys = enabledItems.map(c => outputKeyFor(c.name));
+    const measured = enabledItems.find(c => c.name.toUpperCase() === 'DEFROST');
+    const voltageKey = voltage < 150 ? 'KM2_120' : 'KM1_220';
+    const otherVoltageKey = voltage < 150 ? 'KM1_220' : 'KM2_120';
+    let lastValue: number | null = null;
+    let lastRaw: number | undefined;
+    cancelBatchRef.current = false;
+    setErr('');
+    setBatchMode('all');
+    setBatchDeadline(Date.now() + total * 1000);
+    setValues(prev => {
+      const next = { ...prev };
+      enabledItems.forEach(c => { delete next[c.name]; });
+      return next;
+    });
+    try {
+      await writeOutput(otherVoltageKey, false);
+      await writeOutput(voltageKey, true);
+      await writeOutput('RANGE_20A', true);
+      for (const key of outputKeys) await writeOutput(key, true);
+      const started = Date.now();
+      while (Date.now() - started < total * 1000) {
+        if (cancelBatchRef.current) break;
+        await new Promise(res => setTimeout(res, 500));
+        const io = await invoke<any>('plc_io_status');
+        const value = io?.analog?.IA3;
+        const raw = Array.isArray(io?.raw_analog) ? io.raw_analog[2] : undefined;
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          lastValue = value;
+          if (measured) setValues(v => ({ ...v, [measured.name]: value }));
+        }
+        if (typeof raw === 'number') lastRaw = raw;
+      }
+      await devices.refresh();
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    } finally {
+      for (const key of outputKeys) { try { await writeOutput(key, false); } catch {} }
+      try { await writeOutput('RANGE_20A', false); } catch {}
+      try { await writeOutput(voltageKey, false); } catch {}
+      await devices.refresh().catch(() => {});
+      const at = new Date().toLocaleTimeString();
+      setLastResults(prev => {
+        const next = { ...prev };
+        for (const c of enabledItems) {
+          const valid = measured?.name === c.name;
+          next[c.name] = {
+            value: valid ? lastValue : null,
+            raw: valid ? lastRaw : undefined,
+            at,
+            seconds: total,
+          };
+        }
+        return next;
+      });
+      setBatchMode(null);
+      setBatchDeadline(null);
+      setBatchRemaining(0);
+    }
+    if (cancelBatchRef.current) setErr('Prueba detenida. Salidas apagadas.');
+  };
+
+  const stopBatch = async () => {
+    cancelBatchRef.current = true;
+    setBatchRemaining(0);
+    await allOutputsOff();
+  };
+
   const hipotCmd = async (action: 'START' | 'STOP' | 'STATUS') => {
     try {
       const r = await invoke<any>('hipot_test', { action });
@@ -220,7 +377,9 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
 
   const hipotStatusOnce = async () => {
     try {
-      const r = await invoke<any>('hipot_test', { action: 'STATUS' });
+      // Durante una prueba se consulta TD? directo: el comando de alto nivel
+      // puede caer a *IDN? si el equipo devuelve NAK, ocultando un fallo real.
+      const r = await invoke<any>('hipot_command', { command: 'TD?' });
       if (r?.error) return null;
       return r;
     } catch {
@@ -235,8 +394,9 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       await new Promise(res => setTimeout(res, 500));
       const status = await hipotStatusOnce();
       if (!status) continue;
-      const text = String(status?.parsed?.status ?? '').toUpperCase();
-      if (text.includes('PASS') || text.includes('FAIL') || text.includes('ABORT')) {
+      // parse_td marca pass=true/false en cualquier estado terminal:
+      // PASS, HI-LMT, LO-LMT, OTP, CONT-F, OUT-ERROR, Abort, etc.
+      if (status?.parsed?.pass !== undefined) {
         return status;
       }
     }
@@ -359,7 +519,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
         <PageHeader
           eyebrow="Hardware · Manual"
           title="Prueba componente por componente"
-          subtitle="Solo un componente activo a la vez. Los resultados no se registran."
+          subtitle="Prueba individual, secuencial o todos a la vez. Los resultados no se registran."
           actions={recipe ? <span className="pill accent">{recipe.model}</span> : null}
           onBack={onBack}
         />
@@ -563,12 +723,49 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
           <div className="row" style={{ alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
             <div className="field" style={{ flex: '0 1 180px' }}>
               <label>Duración de prueba manual (s)</label>
-              <input className="input" inputMode="numeric" value={testSeconds}
+              <input className="input" inputMode="numeric" value={testSeconds} disabled={!!batchMode}
                 onChange={e => setTestSeconds(Math.max(1, Math.min(3600, Number(e.target.value) || 20)))} />
             </div>
             <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-              Valor por defecto: 20 s. Aplica al botón <b>Probar</b> de cada dispositivo.
+              Valor por defecto: 20 s. Aplica al botón <b>Probar</b> y a las pruebas por lote.
             </div>
+          </div>
+          <div className="row" style={{ alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+            <button
+              className="btn primary"
+              disabled={!!active || !!batchMode || estopActive || !enabledItems.length}
+              title={estopActive ? 'Paro de emergencia activo' : undefined}
+              onClick={runSequence}
+            >
+              Probar todos en secuencia
+            </button>
+            <button
+              className="btn"
+              disabled={!!active || !!batchMode || estopActive || !enabledItems.length}
+              title={estopActive ? 'Paro de emergencia activo' : undefined}
+              onClick={runAll}
+            >
+              Encender todos {testSeconds}s
+            </button>
+            {batchMode && (
+              <button className="btn danger" onClick={stopBatch}>
+                Detener {batchMode === 'sequence' ? 'secuencia' : 'prueba'}
+              </button>
+            )}
+            {batchMode && (
+              <span className="pill accent">
+                Total: {batchRemaining}s
+              </span>
+            )}
+            {!batchMode && (
+              <span className="pill">
+                {enabledItems.length} dispositivos · secuencia {enabledItems.length * testSeconds}s
+              </span>
+            )}
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
+            Secuencia: un dispositivo a la vez, {testSeconds}s por dispositivo. Todos a la vez: salidas
+            encendidas {testSeconds}s con rango 20 A; solo el dispositivo del canal 20 A tendrá lectura válida.
           </div>
         </div>
 
@@ -583,7 +780,12 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
               const v = values[c.name];
               const last = lastResults[c.name];
               const measuring = active === c.name;
-              const busy = !!active;
+              const busy = !!active || !!batchMode;
+              const compareValue = typeof v === 'number'
+                ? v
+                : measuring ? null : last?.value ?? null;
+              const within = compareValue != null && Number.isFinite(compareValue)
+                && compareValue >= c.min && compareValue <= c.max;
               return (
                 <motion.div
                   key={c.name}
@@ -601,12 +803,18 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                   <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
                     <b style={{ fontSize: 14 }}>{c.name}</b>
                     <span className={`pill ${measuring ? 'accent' : ''}`}>
-                      {measuring ? `${remaining}s restantes` : `${c.min}–${c.max} A`}
+                      {measuring ? `${remaining}s restantes` : `${fmtAmps(c.min)}–${fmtAmps(c.max)}`}
                     </span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0' }}>
                     <Gauge label={c.name} value={v ?? 0} min={c.min} max={c.max} size={124}
                       unknown={v === undefined || !Number.isFinite(v)} />
+                  </div>
+                  <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center', fontSize: 11 }}>
+                    <span>Esperado: <b>{fmtAmps(c.min)}–{fmtAmps(c.max)}</b></span>
+                    <span className={`pill ${compareValue == null ? '' : within ? 'on' : 'off'}`}>
+                      {compareValue == null ? 'N/D' : within ? 'DENTRO' : 'FUERA'}
+                    </span>
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--muted)', minHeight: 32, marginTop: 4 }}>
                     {last

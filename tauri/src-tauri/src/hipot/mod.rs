@@ -299,13 +299,13 @@ pub fn prepare_test(
     }
 
     let file = ensure_temp_file(cfg)?;
-    let initial_steps = query_step_count(cfg);
+    let initial_steps = query_step_count(cfg)?;
     let attempts = initial_steps.max(1) as usize;
     for _ in 0..attempts {
         // Si no hay paso, el equipo responde NAK; se ignora.
         let _ = send_raw(cfg, "SD 1");
     }
-    let remaining = query_step_count(cfg);
+    let remaining = query_step_count(cfg)?;
     if remaining > 0 {
         return Err(format!(
             "Hipot: no se pudieron borrar los pasos anteriores (quedan {})",
@@ -512,17 +512,14 @@ fn file_slot(cfg: &HipotConfig, n: u32) -> Result<Option<String>, String> {
     }
 }
 
-fn query_step_count(cfg: &HipotConfig) -> i64 {
-    match command(cfg, "ST?") {
-        Ok(value) => {
-            let response = value
-                .get("response")
-                .and_then(|s| s.as_str())
-                .unwrap_or("");
-            parse_first_int(response)
-        }
-        Err(_) => 0,
-    }
+fn query_step_count(cfg: &HipotConfig) -> Result<i64, String> {
+    let value = command(cfg, "ST?")
+        .map_err(|e| format!("Hipot: no se pudo consultar ST?: {}", e))?;
+    let response = value
+        .get("response")
+        .and_then(|s| s.as_str())
+        .unwrap_or("");
+    Ok(parse_first_int(response))
 }
 
 fn parse_first_int(text: &str) -> i64 {

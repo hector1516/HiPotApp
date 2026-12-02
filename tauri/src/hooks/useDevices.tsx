@@ -37,9 +37,16 @@ export function DeviceProvider({ enabled, children }: { enabled: boolean; childr
   const [data, setData] = useState<DeviceSnapshot>(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
+  const queued = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (!enabled || busy.current) return;
+    if (!enabled) return;
+    // Si el refresco periódico está en vuelo, no perder la solicitud manual:
+    // se encola un segundo snapshot para que la UI no quede con estado viejo.
+    if (busy.current) {
+      queued.current = true;
+      return;
+    }
     busy.current = true;
     try {
       const snapshot = await invoke<DeviceSnapshot>('device_snapshot');
@@ -55,6 +62,10 @@ export function DeviceProvider({ enabled, children }: { enabled: boolean; childr
       setError(String(e?.message ?? e));
     } finally {
       busy.current = false;
+      if (queued.current) {
+        queued.current = false;
+        void refresh();
+      }
     }
   }, [enabled]);
 

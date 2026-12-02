@@ -2958,17 +2958,34 @@ fn sync_pending(remote_conn_str: String, user: Option<String>) -> String {
 
 #[tauri::command]
 fn print_zpl_ethernet(ip: String, port: u16, zpl: String) -> String {
-    use std::net::TcpStream;
     use std::io::Write;
-    match TcpStream::connect((ip.as_str(), port)) {
+    use std::net::{TcpStream, ToSocketAddrs};
+    use std::time::Duration;
+
+    let host = ip.trim();
+    if host.is_empty() {
+        return "Error: IP de impresora vacía".to_string();
+    }
+    if port == 0 {
+        return "Error: puerto de impresora inválido".to_string();
+    }
+    let address = match format!("{}:{}", host, port).to_socket_addrs() {
+        Ok(mut addrs) => match addrs.next() {
+            Some(addr) => addr,
+            None => return format!("Error: no se pudo resolver {}:{}", host, port),
+        },
+        Err(e) => return format!("Error resolving {}:{}: {}", host, port, e),
+    };
+    // Sin timeout, una IP equivocada bloquea el comando durante muchos segundos.
+    match TcpStream::connect_timeout(&address, Duration::from_secs(3)) {
         Ok(mut stream) => {
-            stream.set_write_timeout(Some(std::time::Duration::from_secs(10))).ok();
+            stream.set_write_timeout(Some(Duration::from_secs(5))).ok();
             match stream.write_all(zpl.as_bytes()) {
                 Ok(_) => "OK".to_string(),
-                Err(e) => format!("Error enviando: {}", e),
+                Err(e) => format!("Error enviando ZPL a {}:{}: {}", host, port, e),
             }
         }
-        Err(e) => format!("Error conectando: {}", e),
+        Err(e) => format!("Error conectando a {}:{}: {}", host, port, e),
     }
 }
 
@@ -2983,15 +3000,30 @@ fn print_zpl_windows(printer_name: String, zpl: String) -> String {
     }
     #[cfg(target_os = "windows")]
     {
+        let name = printer_name.trim();
+        if name.is_empty() {
+            let _ = fs::remove_file(&temp);
+            return "Error: nombre de impresora Windows vacío".to_string();
+        }
         let path_str = temp.to_string_lossy().to_string();
-        let result = Command::new("cmd")
-            .args(["/C", "print", &format!("/d:{}", printer_name), &path_str])
-            .output();
+        // El nombre puede tener espacios ("Zebra ZT231"). Sin comillas, print
+        // interpreta "ZT231" como archivo y falla silenciosamente.
+        let command = format!("print /d:\"{}\" \"{}\"", name, path_str);
+        use std::os::windows::process::CommandExt;
+        let mut cmd = Command::new("cmd");
+        cmd.arg("/C");
+        cmd.raw_arg(&command);
+        let result = cmd.output();
         let _ = fs::remove_file(&temp);
         match result {
             Ok(o) if o.status.success() => "OK".to_string(),
-            Ok(o) => format!("Error: {}", String::from_utf8_lossy(&o.stderr)),
-            Err(e) => format!("Error: {}", e),
+            Ok(o) => {
+                let stdout = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                let stderr = String::from_utf8_lossy(&o.stderr).trim().to_string();
+                let detail = if !stderr.is_empty() { stderr } else if !stdout.is_empty() { stdout } else { "sin detalle".to_string() };
+                format!("Error de impresión Windows (código {}): {}", o.status.code().unwrap_or(-1), detail)
+            }
+            Err(e) => format!("Error ejecutando print: {}", e),
         }
     }
     #[cfg(not(target_os = "windows"))]
@@ -3107,11 +3139,25 @@ fn print_test_zebra(printer_ip: String, printer_port: u16, printer_name: String)
         "final_status": "GOOD", "date": "", "time": ""
     });
     let zpl = canvas_to_zpl(db::seed::DEFAULT_TEMPLATE_JSON.to_string(), data);
-    if !printer_ip.is_empty() {
+    let target = if !printer_ip.trim().is_empty() {
+        format!("{}:{}", printer_ip.trim(), printer_port)
+    } else {
+        format!("Windows:{}", printer_name.trim())
+    };
+    let result = if !printer_ip.trim().is_empty() {
         print_zpl_ethernet(printer_ip, printer_port, zpl)
     } else {
         print_zpl_windows(printer_name, zpl)
-    }
+    };
+    let _ = db::repo::log_add(
+        if result == "OK" { "INFO" } else { "ERROR" },
+        "PRINT",
+        "test_zebra",
+        Some(&format!("Prueba de impresión {}", target)),
+        None, None, None, None, result == "OK",
+        if result == "OK" { None } else { Some(&result) },
+    );
+    result
 }
 
 #[tauri::command]

@@ -1567,6 +1567,9 @@ function LabelsTab() {
         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
           Para ZPL directo use el puerto <b>9100</b>. Si la impresora está en <b>emulación PDF</b>,
           cambie la emulación a ZPL o la etiqueta no saldrá. El puerto 6101 no es el puerto raw estándar.
+          <br />
+          Modo actual: <b>{printer.ip.trim() ? `red ${printer.ip.trim()}:${printer.port || 9100}` : `Windows ${printer.name.trim() || 'Zebra ZT231'}`}</b>.
+          {!printer.ip.trim() && ' Si no aparece una impresora Windows con ese nombre, configure la IP de la Zebra.'}
         </div>
       </div>
       <div className="card" style={{ marginBottom: 10 }}>
