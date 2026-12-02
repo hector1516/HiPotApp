@@ -1,5 +1,17 @@
 # Auto-Update y Distribución — HiPotApp
 
+> Estado real v1.4.0: el workflow es `.github/workflows/build.yml` y el
+> instalador es NSIS (`tauri.conf.json` → `bundle.targets = ["nsis"]`).
+> Si este documento contradice `build.yml`, manda `build.yml`.
+
+## 0. TODO de seguridad (ciclo activo)
+
+El updater **no** se bloquea todavía durante un ciclo de prueba. TODO:
+deshabilitar `check` / `downloadAndInstall` mientras `test_running` o
+`cycleActive` estén activos, y avisar al operador. Requiere cambio en
+`useUpdater.ts` / `App.tsx`; el backend no puede impedir el reinicio del
+instalador por sí solo.
+
 ## 1. Visión General
 
 ```
@@ -8,8 +20,8 @@
 │                                                             │
 │  Desarrollador                                              │
 │  ┌──────────┐    ┌──────────────┐    ┌──────────────────┐  │
-│  │ Push a   │───▶│ GitHub       │───▶│ Build + Release  │  │
-│  │ main     │    │ Actions      │    │ (.msi / .exe)    │  │
+│  │ Push tag │───▶│ GitHub       │───▶│ Test + Build     │  │
+│  │ vX.Y.Z   │    │ Actions      │    │ (.exe NSIS)      │  │
 │  └──────────┘    └──────────────┘    └──────────────────┘  │
 │                                           │                  │
 │                                           ▼                  │
@@ -25,7 +37,7 @@
 │  │  ┌──────────────────────────────────────────┐    │      │
 │  │  │  1. App detecta nueva versión             │    │      │
 │  │  │  2. Muestra notificación + changelog      │    │      │
-│  │  │  3. Usuario acepta → descarga .msi       │    │      │
+│  │  │  3. Usuario acepta → descarga .exe       │    │      │
 │  │  │  4. Instala → reinicia                   │    │      │
 │  │  └──────────────────────────────────────────┘    │      │
 │  └──────────────────────────────────────────────────┘      │
@@ -37,8 +49,8 @@
 | Componente | Tecnología | Función |
 |------------|-----------|---------|
 | **Framework** | Tauri 2.x Updater Plugin | Sistema built-in de updates |
-| **Distribución** | GitHub Releases | Almacenar .msi + signatures |
-| **Build** | GitHub Actions | Compilar .msi automáticamente |
+| **Distribución** | GitHub Releases | Almacenar .exe NSIS + signature |
+| **Build** | GitHub Actions | Compilar .exe NSIS automáticamente |
 | **Installer** | NSIS (Windows) | Generar instalador .exe |
 | **Updater** | `@tauri-apps/plugin-updater` | Detectar + descargar updates |
 | **Changelog** | `@tauri-apps/plugin-process` | Mostrar cambios en la app |
@@ -70,41 +82,42 @@ DECISIÓN: NSIS (.exe) — Es el estándar de Tauri 2.x
 ### Configuración del instalador
 
 ```json
-// tauri.conf.json
+// tauri/src-tauri/tauri.conf.json (real v1.4.0)
 {
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
-      "icons/icon.icns",
       "icons/icon.ico"
     ],
     "windows": {
       "nsis": {
         "installMode": "both",
-        "installerIcon": "icons/icon.ico",
         "languages": ["Spanish", "English"],
         "displayLanguageSelector": true,
-        "headerImage": "icons/header.bmp",
-        "sidebarImage": "icons/sidebar.bmp",
-        "startMenuShortcut": true,
-        "desktopShortcut": true
+        "installerHooks": "installer-hooks.nsh"
       }
     }
   }
 }
 ```
 
+`createUpdaterArtifacts: true` hace que Tauri genere el `.sig` junto al
+instalador. El workflow conserva un paso de firma manual como respaldo.
+
 ### Resultado
 
 ```
-HiPotApp_1.0.0_x64-setup.exe    ← Instalador (aprox. 15-25 MB)
-HiPotApp_1.0.0_x64-setup.nsis   ← Script NSIS
-HiPotApp_1.0.0_x64.msi          ← MSI alternativo (si se necesita)
+HiPotApp_1.4.0_x64-setup.exe      ← Instalador NSIS
+HiPotApp_1.4.0_x64-setup.exe.sig  ← Firma del updater
+latest.json                       ← Metadata del updater
 ```
+
+No se publica MSI: `targets` solo incluye `nsis`.
 
 ## 4. GitHub Releases
 
@@ -113,13 +126,12 @@ HiPotApp_1.0.0_x64.msi          ← MSI alternativo (si se necesita)
 ```
 https://github.com/hector1516/HiPotApp/releases
 
-Tag: v1.0.0
+Tag: v1.4.0
 │
-├── HiPotApp_1.0.0_x64-setup.exe       ← Instalador
-├── HiPotApp_1.0.0_x64-setup.exe.sig   ← Firma digital
-├── HiPotApp_1.0.0_x64.msi             ← MSI (opcional)
-├── latest.json                          ← Metadata para updater
-└── RELEASE_NOTES.md                     ← Changelog
+├── HiPotApp_1.4.0_x64-setup.exe       ← Instalador NSIS
+├── HiPotApp_1.4.0_x64-setup.exe.sig   ← Firma del updater
+├── latest.json                         ← Metadata para updater
+└── release_notes_v1.4.0.md             ← Changelog
 ```
 
 ### Archivo `latest.json` (auto-update)
@@ -150,14 +162,14 @@ Tag: v1.0.0
       "endpoints": [
         "https://github.com/hector1516/HiPotApp/releases/latest/download/latest.json"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQgZm9yIGdlbmVyYXRlZSBLZXlint0=",
-      "windows": {
-        "installMode": "both"
-      }
+      "pubkey": "<clave pública real en tauri.conf.json>"
     }
   }
 }
 ```
+
+El `pubkey` real está en `tauri/src-tauri/tauri.conf.json`; no se
+versiona la clave privada.
 
 ### Generar par de claves para updater
 
@@ -190,48 +202,63 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag a publicar (formato vX.Y.Z)'
+        required: true
+        type: string
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
 
 jobs:
-  build:
+  test:
     runs-on: windows-latest
-    
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install dependencies (Windows)
-        run: |
-          choco install wixtoolset -y
-          choco install nsis -y
-
-      - name: Install frontend dependencies
-        run: npm install
+          cache: npm
+          cache-dependency-path: tauri/package-lock.json
+      - run: npm ci
         working-directory: tauri
+      - run: npm run build
+        working-directory: tauri
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: cargo test --locked
+        working-directory: tauri/src-tauri
 
-      - name: Build Tauri app
-        uses: tauri-apps/tauri-action@v0
+  build:
+    needs: test   # no se publica si fallan los tests
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      # Valida tag vX.Y.Z contra package.json, Cargo.toml y tauri.conf.json.
+      - name: Validate tag and versions
+        shell: pwsh
+        run: ./scripts/validate-release.ps1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: tauri/package-lock.json
+      - run: npm ci
+        working-directory: tauri
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: npm run tauri build -- --target x86_64-pc-windows-msvc
+        working-directory: tauri
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "HiPotApp ${{ github.ref_name }}"
-          releaseBody: |
-            ## Cambios
-            
-            Ver RELEASE_NOTES.md para detalles completos.
-          releaseDraft: false
-          prerelease: false
-          args: --target x86_64-pc-windows-msvc
+      # Genera latest.json y crea/actualiza la release con gh.
 ```
 
 ### Variables Secrets necesarias en GitHub
@@ -244,12 +271,12 @@ TAURI_SIGNING_PRIVATE_KEY  → La clave privada generada con tauri signer
 ### Flujo completo
 
 ```
-1. Desarrollador hace tag:  git tag v1.0.1 && git push --tags
-2. GitHub Actions detecta el tag
-3. Actions compila la app (frontend + Rust)
-4. Genera .exe (NSIS installer) + .msi
-5. Genera firma digital (.sig)
-6. Crea release en GitHub con los archivos
+1. Desarrollador hace tag: git tag v1.4.0 && git push --tags
+2. GitHub Actions detecta el tag (o workflow_dispatch con input tag)
+3. Job test: npm ci + npm run build + cargo test --locked
+4. Solo si test pasa, job build valida versiones y compila
+5. Genera .exe NSIS + firma .sig (createUpdaterArtifacts)
+6. Crea/actualiza release en GitHub con latest.json
 7. Updater en la app detecta la nueva versión
 8. Muestra notificación al usuario
 ```
@@ -262,7 +289,6 @@ TAURI_SIGNING_PRIVATE_KEY  → La clave privada generada con tauri signer
 cd tauri
 npm install @tauri-apps/plugin-updater
 npm install @tauri-apps/plugin-process
-npm install @tauri-apps/plugin-notification
 ```
 
 ### Hook personalizado `useUpdater.ts`
@@ -877,7 +903,7 @@ echo.
 
 echo [1/4] Instalando dependencias del frontend...
 cd tauri
-call npm install
+call npm ci
 if errorlevel 1 goto error
 
 echo [2/4] Compilando la app...

@@ -19,22 +19,26 @@ pub struct LocalConfig {
 
 pub const DEFAULT_DB_SERVER: &str = ".\\SQLEXPRESS";
 pub const DEFAULT_DB_NAME: &str = "HiPotDB";
-pub const DEFAULT_DB_USER: &str = "eccsa";
-pub const DEFAULT_DB_PASSWORD: &str = "Qwe123456?";
 
+/// Configuración inicial sin credenciales SQL hardcodeadas.
+///
+/// `user` vacío significa Windows Auth (`Trusted_Connection=yes`). Para usar
+/// autenticación SQL hay que escribir usuario y contraseña en
+/// Sistema → Base de datos local.
 pub fn default_config_value() -> Value {
     json!({
         "use_sqlite": "0",
         "server": DEFAULT_DB_SERVER,
         "name": DEFAULT_DB_NAME,
-        "user": DEFAULT_DB_USER,
-        "password": DEFAULT_DB_PASSWORD,
-        "auth_defaults_version": "2",
+        "user": "",
+        "password": "",
+        "auth_defaults_version": "3",
     })
 }
 
-/// Crea el archivo de configuración si no existe y migra la autenticación
-/// Windows vacía a la cuenta SQL local por defecto.
+/// Crea el archivo de configuración si no existe. No inyecta credenciales SQL:
+/// las cuentas existentes conservan su configuración y las nuevas usan Windows
+/// Auth hasta que el operador configure credenciales.
 pub fn ensure_default_config_file() {
     let path = crate::db::paths::db_config_path();
     if !path.exists() {
@@ -56,25 +60,7 @@ pub fn ensure_default_config_file() {
         .get("auth_defaults_version")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    if marker.is_empty() {
-        let user = obj
-            .get("user")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        let pass_empty = obj
-            .get("password")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim().is_empty())
-            .unwrap_or(true);
-        let use_default = user.is_empty()
-            || ((user.eq_ignore_ascii_case("sa") || user.eq_ignore_ascii_case("eccsa"))
-                && pass_empty);
-        if use_default {
-            obj.insert("user".to_string(), json!(DEFAULT_DB_USER));
-            obj.insert("password".to_string(), json!(DEFAULT_DB_PASSWORD));
-        }
+    if marker != "3" {
         if !obj.contains_key("server") {
             obj.insert("server".to_string(), json!(DEFAULT_DB_SERVER));
         }
@@ -82,7 +68,7 @@ pub fn ensure_default_config_file() {
             obj.insert("name".to_string(), json!(DEFAULT_DB_NAME));
         }
         obj.insert("use_sqlite".to_string(), json!("0"));
-        obj.insert("auth_defaults_version".to_string(), json!("2"));
+        obj.insert("auth_defaults_version".to_string(), json!("3"));
         if let Ok(text) = serde_json::to_string_pretty(&value) {
             let _ = std::fs::write(path, text);
         }
@@ -101,9 +87,21 @@ pub fn config_from_value(value: &Value) -> LocalConfig {
         use_sqlite: get("use_sqlite", "0") == "1",
         server: get("server", DEFAULT_DB_SERVER),
         name: get("name", DEFAULT_DB_NAME),
-        user: get("user", DEFAULT_DB_USER),
-        password: get("password", DEFAULT_DB_PASSWORD),
+        user: get("user", ""),
+        password: get("password", ""),
     }
+}
+
+/// Valida la autenticación antes de intentar abrir ODBC. Evita intentos
+/// silenciosos con contraseña vacía y da un error accionable.
+pub fn validate_auth(cfg: &LocalConfig) -> Result<(), String> {
+    if !cfg.user.trim().is_empty() && cfg.password.is_empty() {
+        return Err(format!(
+            "Falta la contraseña SQL para el usuario '{}'. Configúrela en Sistema → Base de datos local o use Windows Auth (usuario vacío).",
+            cfg.user.trim()
+        ));
+    }
+    Ok(())
 }
 
 pub fn config_value() -> Value {
@@ -160,6 +158,7 @@ pub fn test_target_config(value: &Value) -> Result<String, String> {
     if cfg.use_sqlite {
         return Err("Use SQL Express; SQLite ya no se usa en producción.".to_string());
     }
+    validate_auth(&cfg)?;
     try_connect(&cfg.connection_string()).map(|_| "OK".to_string())
 }
 
@@ -170,6 +169,7 @@ pub fn test_config(value: &Value) -> Result<String, String> {
     if cfg.use_sqlite {
         return Err("Use SQL Express; SQLite ya no se usa en producción.".to_string());
     }
+    validate_auth(&cfg)?;
     match try_connect(&cfg.connection_string()) {
         Ok(_) => Ok("OK".to_string()),
         Err(target_error) => match try_connect(&cfg.master_connection_string()) {
@@ -196,6 +196,7 @@ pub fn ensure_database(value: &Value) -> Result<String, String> {
     {
         return Err("Nombre de base de datos inválido".to_string());
     }
+    validate_auth(&cfg)?;
     let env = Environment::new().map_err(|e| format!("Error ODBC: {}", e))?;
     let options = ConnectionOptions {
         login_timeout_sec: Some(3),
@@ -225,6 +226,7 @@ pub fn with_connection<T>(
                 .to_string(),
         );
     }
+    validate_auth(&cfg)?;
     let env = Environment::new().map_err(|e| format!("Error ODBC: {}", e))?;
     let options = ConnectionOptions {
         login_timeout_sec: Some(3),
@@ -300,22 +302,43 @@ pub fn last_id(conn: &mut Connection<'_>, table: &str) -> Result<i64, String> {
         .unwrap_or(0))
 }
 
-/// Inserta y devuelve el ID generado en la misma conexión.
+/// Inserta y devuelve el ID generado en la misma sentencia.
+///
+/// Usa `OUTPUT INSERTED.id` cuando el INSERT tiene `VALUES`, que es el caso de
+/// todos los llamadores. Si no, ejecuta el INSERT y `SCOPE_IDENTITY()` en el
+/// mismo batch. Un ID 0 se trata como error: nunca se propaga un id inválido.
 pub fn insert_id(conn: &mut Connection<'_>, sql: &str) -> Result<i64, String> {
-    execute(conn, sql)?;
-    let rows = query_json(conn, "SELECT CAST(SCOPE_IDENTITY() AS BIGINT) AS id")?;
-    Ok(rows
+    let trimmed = sql.trim().trim_end_matches(';').trim_end();
+    let upper = trimmed.to_uppercase();
+    let batch = if upper.contains("OUTPUT INSERTED") {
+        trimmed.to_string()
+    } else if let Some(idx) = upper.find(" VALUES ") {
+        format!(
+            "{} OUTPUT INSERTED.id{}",
+            &trimmed[..idx],
+            &trimmed[idx..]
+        )
+    } else {
+        format!("{}; SELECT CAST(SCOPE_IDENTITY() AS BIGINT) AS id", trimmed)
+    };
+    let rows = query_json(conn, &batch)?;
+    let id = rows
         .first()
         .and_then(|row| row.get("id"))
         .and_then(|v| v.as_i64())
-        .unwrap_or(0))
+        .ok_or_else(|| "No se pudo obtener el id generado por el INSERT".to_string())?;
+    if id == 0 {
+        return Err("El INSERT devolvió id 0; se cancela para evitar referencias inválidas".to_string());
+    }
+    Ok(id)
 }
 
-/// Ejecuta varias sentencias en una transacción.
+/// Ejecuta varias sentencias en una transacción con `XACT_ABORT ON`.
 pub fn with_transaction<T>(
     f: impl FnOnce(&mut Connection<'_>) -> Result<T, String>,
 ) -> Result<T, String> {
     with_connection(|conn| {
+        execute(conn, "SET XACT_ABORT ON")?;
         execute(conn, "BEGIN TRANSACTION")?;
         match f(conn) {
             Ok(value) => {
@@ -386,7 +409,9 @@ pub fn ensure_schema() -> Result<usize, String> {
                 execute(conn, stmt)?;
                 created += 1;
             } else {
-                let _ = execute(conn, stmt);
+                // No silenciar errores de migración: si un statement del
+                // esquema falla, el arranque debe reportarlo.
+                execute(conn, stmt)?;
             }
         }
 
@@ -400,11 +425,15 @@ pub fn ensure_schema() -> Result<usize, String> {
         ensure_column(conn, "hipot_results", "timestamp", "DATETIME")?;
         ensure_column(conn, "configurations", "updated_at", "DATETIME")?;
         ensure_column(conn, "app_logs", "user_id", "INTEGER")?;
-        // Calibración/output_map guardan JSON que supera NVARCHAR(500).
-        execute(
-            conn,
-            "ALTER TABLE configurations ALTER COLUMN config_value NVARCHAR(MAX) NOT NULL",
-        )?;
+        ensure_column(conn, "app_logs", "detail", "NVARCHAR(MAX)")?;
+        ensure_column(conn, "app_logs", "value_sent", "NVARCHAR(MAX)")?;
+        ensure_column(conn, "app_logs", "value_received", "NVARCHAR(MAX)")?;
+        // Calibración/output_map y logs guardan JSON/texto que supera
+        // NVARCHAR(500). Solo se altera si la columna aún no es MAX.
+        ensure_column_max(conn, "configurations", "config_value", "NVARCHAR(MAX) NOT NULL")?;
+        ensure_column_max(conn, "app_logs", "detail", "NVARCHAR(MAX) NULL")?;
+        ensure_column_max(conn, "app_logs", "value_sent", "NVARCHAR(MAX) NULL")?;
+        ensure_column_max(conn, "app_logs", "value_received", "NVARCHAR(MAX) NULL")?;
 
         execute(conn, "IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'schema_migrations') \
             CREATE TABLE schema_migrations (version INT NOT NULL PRIMARY KEY, applied_at DATETIME NOT NULL)")?;
@@ -439,6 +468,38 @@ fn ensure_column(
         )?;
     }
     Ok(())
+}
+
+/// Cambia una columna a NVARCHAR(MAX) solo si todavía no lo es.
+/// `max_length = -1` es MAX en SQL Server; `NTEXT` reporta 16.
+fn ensure_column_max(
+    conn: &mut Connection<'_>,
+    table: &str,
+    column: &str,
+    ddl: &str,
+) -> Result<(), String> {
+    let max_length = query_one(
+        conn,
+        &format!(
+            "SELECT max_length FROM sys.columns \
+             WHERE object_id = OBJECT_ID({}) AND name = {}",
+            sql_text(table),
+            sql_text(column)
+        ),
+    )?
+    .and_then(|row| row.get("max_length").and_then(|v| v.as_i64()));
+    match max_length {
+        Some(-1) => Ok(()),
+        Some(_) => execute(
+            conn,
+            &format!(
+                "ALTER TABLE [{}] ALTER COLUMN [{}] {}",
+                table, column, ddl
+            ),
+        ),
+        // La columna no existe: ensure_column la crea antes de esta llamada.
+        None => Ok(()),
+    }
 }
 
 /// Migra una vez los datos de `hipot_local.db` (SQLite) a SQL Express.

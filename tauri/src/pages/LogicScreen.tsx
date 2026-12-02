@@ -375,6 +375,11 @@ export function LogicScreen({
 
   return (
     <div className="logic-page" data-tick={nowTick}>
+      <div className="page-back-row">
+        <button type="button" className="btn ghost page-back" onClick={onBack}>
+          <span aria-hidden="true">←</span> Volver
+        </button>
+      </div>
       <div className="live-page-head">
         <div>
           <div className="rail-eyebrow">Secuencia en la PC</div>
@@ -395,8 +400,6 @@ export function LogicScreen({
               Modo edición
             </button>
           )}
-          {editMode && <button className="btn" onClick={exitEdit}>Salir de edición</button>}
-          <button className="btn" onClick={onBack}>Volver</button>
         </div>
       </div>
 
@@ -461,8 +464,8 @@ export function LogicScreen({
                   {draft.components.map((step, index) => (
                     <tr key={step.name} style={{ borderTop: '1px solid var(--line)' }}>
                       <td style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}>
-                        <button className="btn" style={{ minHeight: 28, padding: '0 7px' }} disabled={index === 0} onClick={() => moveComponent(index, -1)}>↑</button>
-                        <button className="btn" style={{ minHeight: 28, padding: '0 7px', marginLeft: 3 }} disabled={index === draft.components.length - 1} onClick={() => moveComponent(index, 1)}>↓</button>
+                        <button type="button" className="btn icon" aria-label="Subir componente" title="Subir componente" disabled={index === 0} onClick={() => moveComponent(index, -1)}>↑</button>
+                        <button type="button" className="btn icon" aria-label="Bajar componente" title="Bajar componente" style={{ marginLeft: 3 }} disabled={index === draft.components.length - 1} onClick={() => moveComponent(index, 1)}>↓</button>
                       </td>
                       <td className="mono" style={{ padding: '4px 6px', fontWeight: 700 }}>{step.name}</td>
                       <td style={{ padding: '4px 6px' }}>

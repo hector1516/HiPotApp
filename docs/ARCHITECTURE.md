@@ -1,7 +1,8 @@
 # Arquitectura de HiPotApp
 
-> Estado: v1.2.0 en desarrollo. Este documento es el mapa de responsabilidades.
+> Estado: v1.4.0. Este documento es el mapa de responsabilidades.
 > El PLC S7-1200 es un puente de E/S; la secuencia vive en la PC.
+> Release de banco: watchdog PLC real y pruebas HIL siguen pendientes.
 
 ## Capas
 
@@ -56,8 +57,43 @@ Las pantallas no deben crear timers propios de PLC/Hipot.
 - SQL Express es la fuente principal.
 - `outbox` guarda cada ciclo en JSON aunque falle SQL.
 - `sync_pending` hace upsert por tabla y solo marca sincronizado después del éxito.
+  No sincroniza `users`, `configurations` ni `label_templates` (sin estrategia de conflicto).
 - `schema_migrations` registra la versión 1.
 - **Respaldar BD** en Admin → Sistema → `db_backup`.
+
+## Limitaciones conocidas (v1.4.0)
+
+### GODMODE
+
+- `GODMODE` es un bypass local de la UI (Ctrl+Shift+K) y del backend cuando un
+  comando recibe `user = "GODMODE"`.
+- Los comandos sensibles que la UI llama sin `user` usan la sesión admin abierta
+  por `auth_login`; si se entra por GODMODE sin `auth_login`, esos comandos
+  pueden denegarse hasta que se inicie sesión admin o se envíe `user`.
+- TODO: mover la marca GODMODE a una sesión backend explícita y pasarla en
+  todas las llamadas de `AdminPanel.tsx`.
+
+### Dirección FC1 DB100 → Q
+
+- La dirección aprobada para el PLC puente es: la app escribe la orden en
+  `DB100` y el FC1 del PLC traduce esa orden a las salidas físicas `Q`.
+- No se debe escribir `Q` directo desde la app como camino principal. El mapa
+  `output_map.rs` describe la correspondencia lógica, no una segunda ruta de
+  escritura.
+- TODO: validar FC1 con PLC real/HIL y documentar el handshake completo.
+
+### Auto-update
+
+- El updater de Tauri sigue activo y puede reiniciar la app.
+- TODO: bloquear la instalación mientras `test_running` o `cycleActive` estén
+  activos. Requiere cambio en la capa UI/updater; no se implementa en backend.
+
+### Credenciales
+
+- `get_config`, `config_export` y las respuestas admin redactan
+  `sql_password`, `db_local_password` y `password_hash`.
+- No hay credenciales SQL por defecto: usuario vacío usa Windows Auth. Si se
+  configura un usuario SQL, la contraseña es obligatoria.
 
 ## Pendiente
 

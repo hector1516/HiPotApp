@@ -1,21 +1,65 @@
-# HiPotApp v1.0.0
+# HiPotApp v1.4.0 — Tarjetas de dispositivo
 
-**Fecha:** 9 Sep 2026
+> **Release de banco.** Watchdog PLC y HIL siguen pendientes. No publicar a
+> producción hasta cerrar esos TODOs.
 
-## Incluye
-- Backend FastAPI + DB dual (SQLite dev / SQL Express+Server) — 18 tablas, 36 endpoints
-- PLC S7-1200 (snap7) + Hipot 3865 (serial) con modo simulado
-- Flujo operador Modelo → Serie → Batch → PLC → Hipot → BUENO/MALO
-- Admin 8 tabs: Usuarios, Recetas, PLC, Hipot, BD, Etiquetas, Logs, Sistema
-- Editor de etiquetas drag & drop con plantillas + ZPL para Zebra ZT231
-- Import/Export de configuración JSON, reimpresión, modo manual
-- Todo-en-uno: `hipotapp.exe` arranca el backend automáticamente
+## Tarjetas integradas
 
-## Instalación
-1. Copiar `hipotapp.exe` + `hipot-backend-x86_64-pc-windows-msvc.exe` en la misma carpeta
-2. Abrir `hipotapp.exe` (crea `hipot_local.db` junto al exe)
-3. Login admin inicial: `admin` / `admin123` (cambiar en producción)
+- 7 tarjetas SVG del entregable de diseño:
+  - FAN `Q0.5`
+  - LIGHT `Q0.6`
+  - FRAME `Q0.7`
+  - DOOR `Q1.0`
+  - DRAIN `Q1.1`
+  - DEFROST/HEATERS `Q2.0`
+  - TOTAL
+- Componentes React `DeviceCard`, `DeviceGrid` y wrappers por dispositivo.
+- Una instancia por dispositivo; IDs propios por tarjeta.
 
-## Notas
-- Hardware real: configurar IP PLC y puerto COM en Admin → BD/PLC/Hipot
-- Sin red la app sigue operando local (offline-first); sync al volver la red
+## Dónde se ven
+
+- **Manual**: las tarjetas son lo primero que aparece, antes de Hipot y
+  variables PLC. Muestran valor, rango, último valor, duración y estado.
+- **Live**: grid de tarjetas al inicio de Instrumentos.
+- **Automático**:
+  - fase Hipot: panel Hipot 3865 animado con valores;
+  - fase eléctrica: grid de tarjetas de dispositivos con los valores de la
+    prueba.
+
+## Datos
+
+- Valores reales de PLC/analógicas.
+- Sin dato: `N/D` o `—`; nunca cero falso.
+- Estado APAGADO / PROBANDO / PASS / FALLO / SIN LECTURA.
+- TOTAL suma los componentes activos.
+
+## Seguridad y datos (v1.4.0)
+
+- Sin contraseña SQL hardcodeada por defecto; usuario vacío = Windows Auth.
+- `get_config`, exportación y respuestas admin redactan contraseñas/hashes.
+- Comandos destructivos exigen admin o sesión admin; GODMODE sigue como bypass.
+- `insert_id` usa `OUTPUT INSERTED.id`/`SCOPE_IDENTITY()` en el mismo batch.
+- Transacciones con `XACT_ABORT ON`.
+- `app_logs.detail`, `value_sent` y `value_received` pasan a `NVARCHAR(MAX)`.
+- Sync ya no copia usuarios, configuraciones ni plantillas sin estrategia de
+  conflicto.
+- `open_external` solo acepta HTTPS sin metacaracteres.
+
+## Verificación
+
+- `cargo test --locked`: 58/58.
+- `npm run build`: pass.
+- CI: `npm ci` + `cargo test --locked` antes de construir/publicar.
+
+## Assets
+
+- `HiPotApp_1.4.0_x64-setup.exe`
+- `HiPotApp_1.4.0_x64-setup.exe.sig`
+- `latest.json`
+
+## Limitaciones
+
+- GODMODE sin sesión backend: ver `docs/ARCHITECTURE.md`.
+- Auto-update no se bloquea durante ciclo activo; TODO en UI/updater.
+- Dirección FC1 `DB100 → Q` pendiente de validar en HIL.
+- Watchdog PLC real pendiente.

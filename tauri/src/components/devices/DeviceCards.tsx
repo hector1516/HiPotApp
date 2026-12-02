@@ -1,13 +1,15 @@
+import { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import type { DeviceKey, DeviceReading, DeviceBreakdownRow } from './DeviceCard';
 import DeviceGrid from './DeviceGrid';
 
-const DEVICE_META: Record<Exclude<DeviceKey, 'TOTAL'>, { label: string; output: string }> = {
-  FAN: { label: 'FAN', output: 'Q0.5' },
-  LIGHT: { label: 'LIGHT', output: 'Q0.6' },
-  FRAME: { label: 'FRAME', output: 'Q0.7' },
-  DOOR: { label: 'DOOR', output: 'Q1.0' },
-  DRAIN: { label: 'DRAIN', output: 'Q1.1' },
-  DEFROST: { label: 'DEFROST', output: 'Q2.0' },
+const DEVICE_META: Record<Exclude<DeviceKey, 'TOTAL'>, { label: string; outputKey: string }> = {
+  FAN: { label: 'FAN', outputKey: 'FAN' },
+  LIGHT: { label: 'LIGHT', outputKey: 'LIGHT' },
+  FRAME: { label: 'FRAME', outputKey: 'FRAME' },
+  DOOR: { label: 'DOOR', outputKey: 'DOOR' },
+  DRAIN: { label: 'DRAIN', outputKey: 'DRAIN' },
+  DEFROST: { label: 'DEFROST', outputKey: 'HEATERS' },
 };
 
 export type DeviceCardValues = Record<string, number | undefined>;
@@ -39,6 +41,7 @@ export function buildDeviceReadings({
   remaining,
   seconds,
   lastResults,
+  outputMap,
 }: {
   values: DeviceCardValues;
   limits: DeviceCardLimits;
@@ -49,6 +52,8 @@ export function buildDeviceReadings({
   remaining?: number | null;
   seconds?: number;
   lastResults?: Record<string, DeviceLastResult>;
+  /** Mapa lógico → Q real (output_map_get). Sin mapa no se inventa dirección. */
+  outputMap?: Record<string, string> | null;
 }): DeviceReading[] {
   const known = new Map<string, boolean>();
   for (const c of components ?? []) known.set(String(c.name).toUpperCase(), c.enabled !== false);
@@ -71,7 +76,7 @@ export function buildDeviceReadings({
     rows.push({
       key,
       label: meta.label,
-      plc_output: meta.output,
+      plc_output: outputMap?.[meta.outputKey] ?? '—',
       range_min: lim?.min ?? null,
       range_max: lim?.max ?? null,
       unit: 'A',
@@ -91,8 +96,8 @@ export function buildDeviceReadings({
     .filter(r => r.value !== null)
     .map(r => ({ key: r.key, label: r.label, value: r.value }));
   const total = breakdown.length ? breakdown.reduce((sum, r) => sum + (r.value ?? 0), 0) : null;
-  const totalMin = rows.reduce((sum, r) => sum + (r.range_min ?? 0), 0);
-  const totalMax = rows.reduce((sum, r) => sum + (r.range_max ?? 0), 0);
+  const totalMin = rows.reduce((sum, r) => sum + (r.enabled ? (r.range_min ?? 0) : 0), 0);
+  const totalMax = rows.reduce((sum, r) => sum + (r.enabled ? (r.range_max ?? 0) : 0), 0);
 
   rows.push({
     key: 'TOTAL',
@@ -125,7 +130,15 @@ export function DeviceCards(props: Parameters<typeof buildDeviceReadings>[0] & {
   className?: string;
   onOpenDetail?: (key: DeviceKey) => void;
 }) {
-  const rows = buildDeviceReadings(props);
+  const [outputMap, setOutputMap] = useState<Record<string, string> | null>(props.outputMap ?? null);
+  useEffect(() => {
+    let alive = true;
+    invoke<any>('output_map_get')
+      .then(r => { if (alive) setOutputMap(r?.outputs ?? null); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const rows = buildDeviceReadings({ ...props, outputMap });
   return <DeviceGrid devices={rows} onOpenDetail={props.onOpenDetail} className={props.className} />;
 }
 

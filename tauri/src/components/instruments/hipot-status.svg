@@ -150,7 +150,7 @@
   <!-- ============================================================
        1. CABECERA
        ============================================================ -->
-  <g id="status-header">
+  <g id="hipot-status-header">
     <rect x="24" y="28" width="6" height="66" rx="3" fill="#b7790f"/>
     <text x="46" y="72" font-size="64" font-weight="600" fill="#1e2a3a" data-field="model">Hypot 3865</text>
     <text x="420" y="72" font-size="56" fill="#5b6b7d">5 kVAC · 6 kVDC · ACW</text>
@@ -159,7 +159,7 @@
       <rect x="1076" y="24" width="500" height="80" rx="40" fill="#ffffff" stroke="#d3dde6" stroke-width="2"/>
       <circle cx="1118" cy="64" r="19" fill="var(--conn)" opacity=".14"/>
       <circle cx="1118" cy="64" r="11" fill="var(--conn)"/>
-      <text id="chip-connection-text" data-field="connection-text" x="1154" y="82"
+      <text id="hipot-chip-connection-text" data-field="connection-text" x="1154" y="82"
             font-size="56" font-weight="600" fill="#1e2a3a">SIN DATO</text>
     </g>
   </g>
@@ -294,7 +294,7 @@
   <!-- ============================================================
        3. CHIPS
        ============================================================ -->
-  <g id="chips">
+  <g id="hipot-chips">
     <g id="chip-connection">
       <rect x="1180" y="112" width="396" height="116" rx="14" fill="#ffffff" stroke="#d5dee7" stroke-width="2"/>
       <rect x="1180" y="124" width="5" height="92" rx="2.5" fill="var(--conn)"/>
@@ -336,9 +336,9 @@
   <!-- ============================================================
        4. PIE
        ============================================================ -->
-  <g id="status-footer">
+  <g id="hipot-status-footer">
     <text id="footer-link" data-field="port-baud" x="24" y="796" font-size="56" fill="#46586a" class="mono">COM — · 38400 8N1</text>
-    <text id="footer-update" data-field="update-source" x="1576" y="796" font-size="56" fill="#61707f" text-anchor="end" class="mono">ACT — · FUENTE —</text>
+    <text id="hipot-footer-update" data-field="update-source" x="1576" y="796" font-size="56" fill="#61707f" text-anchor="end" class="mono">ACT — · FUENTE —</text>
     <text id="footer-legend" x="24" y="852" font-size="56" fill="#61707f">Terminales: HV (rojo) · RETURN (negro) · caja a tierra</text>
   </g>
 </svg>

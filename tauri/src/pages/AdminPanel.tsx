@@ -43,8 +43,8 @@ export function AdminPanel({ onBack, adminBatch }: { onBack: () => void; adminBa
           </div>
         </div>
 
-        <button className="btn" style={{ width: '100%', justifyContent: 'flex-start', background: 'rgba(255,255,255,.06)', borderColor: 'rgba(255,255,255,.1)', color: 'var(--on-rail)', minHeight: 42 }} onClick={onBack}>
-          ← Volver al inicio
+        <button type="button" className="btn admin-back" onClick={onBack}>
+          <span aria-hidden="true">←</span> Volver
         </button>
 
         <div style={{ flex: 1, overflow: 'auto', marginTop: 8 }}>
@@ -59,8 +59,9 @@ export function AdminPanel({ onBack, adminBatch }: { onBack: () => void; adminBa
                   <button
                     key={t}
                     onClick={() => setTab(t)}
+                    aria-current={active ? 'page' : undefined}
                     style={{
-                      width: '100%', minHeight: 40, display: 'flex', alignItems: 'center', gap: 8,
+                      width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 8,
                       padding: '0 10px', marginBottom: 2, borderRadius: 8, cursor: 'pointer',
                       border: '1px solid transparent',
                       background: active ? 'rgba(180,83,9,.18)' : 'transparent',
@@ -2029,6 +2030,8 @@ function ManualTab() {
   const [msg, setMsg] = useState('');
   const [hipot, setHipot] = useState<{ raw: string; parsed: any } | null>(null);
   const [voltage, setVoltage] = useState(120);
+  const [currentMax, setCurrentMax] = useState('5');
+  const [testTime, setTestTime] = useState('10');
   const [writing, setWriting] = useState<number | null>(null);
 
   const load = () => invoke<any>('plc_tags_list').then(setTags).catch(() => setTags([]));
@@ -2051,6 +2054,29 @@ function ManualTab() {
       if (r?.error) throw new Error(r.error);
       setHipot({ raw: r.response ?? '', parsed: r.parsed ?? {} });
     } catch (e: any) { setMsg(String(e?.message ?? e)); }
+  };
+
+  const startHipot = async () => {
+    const v = Number(voltage);
+    const i = Number(currentMax);
+    const t = Number(testTime);
+    if (!Number.isFinite(v) || v <= 0 || v > 5000) { setMsg('Voltaje Hipot inválido (1–5000 V).'); return; }
+    if (!Number.isFinite(i) || i <= 0 || i > 20) { setMsg('Corriente Hipot inválida (0.1–20 mA).'); return; }
+    if (!Number.isFinite(t) || t <= 0 || t > 180) { setMsg('Tiempo Hipot inválido (1–180 s).'); return; }
+    const ok = await askConfirm(
+      `Aplicar ${v} V AC / ${i} mA / ${t} s con el Hipot. ` +
+      'Confirme que el área está despejada, la unidad conectada y nadie toca los terminales HV.'
+    );
+    if (!ok) return;
+    try {
+      const prep = await invoke<any>('hipot_prepare', { voltage: v, currentMax: i, time: t });
+      if (prep?.error || prep?.ok === false) throw new Error(prep?.error ?? 'No se pudo preparar el Hipot');
+      setMsg(`Hipot preparado: ${v} V · ${i} mA · ${t} s`);
+    } catch (e: any) {
+      setMsg(String(e?.message ?? e));
+      return;
+    }
+    await hipotCmd('START');
   };
 
   return (
@@ -2090,11 +2116,17 @@ function ManualTab() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
           <span style={{ fontSize: 13, color: 'var(--text-2)' }}>Voltaje:</span>
           <select className="input" style={{ maxWidth: 120 }} value={voltage} onChange={e => setVoltage(+e.target.value)}>
-            {[110, 120, 208, 220, 240].map(v => <option key={v} value={v}>{v} V</option>)}
+            {[110, 120, 208, 220, 240, 1500].map(v => <option key={v} value={v}>{v} V</option>)}
           </select>
+          <span style={{ fontSize: 13, color: 'var(--text-2)' }}>Corriente (mA):</span>
+          <input className="input" inputMode="decimal" style={{ maxWidth: 100 }} value={currentMax}
+            onChange={e => setCurrentMax(e.target.value)} />
+          <span style={{ fontSize: 13, color: 'var(--text-2)' }}>Tiempo (s):</span>
+          <input className="input" inputMode="decimal" style={{ maxWidth: 100 }} value={testTime}
+            onChange={e => setTestTime(e.target.value)} />
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button className="btn ok" onClick={() => hipotCmd('START')}>Iniciar Hipot</button>
+          <button className="btn ok" onClick={startHipot}>Iniciar Hipot</button>
           <button className="btn danger" onClick={() => hipotCmd('STOP')}>Detener</button>
           <button className="btn" onClick={() => hipotCmd('STATUS')}>Consultar estado</button>
           {hipot && (
@@ -2104,7 +2136,8 @@ function ManualTab() {
           )}
         </div>
         <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>
-          No guarda en BD. Solo visualización y control directo.
+          No guarda en BD. Antes de TEST se prepara el paso ACW con el voltaje, corriente y tiempo indicados.
+          Confirme siempre que el área HV está despejada.
         </div>
       </div>
     </div>

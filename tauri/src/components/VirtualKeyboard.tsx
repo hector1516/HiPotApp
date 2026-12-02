@@ -163,7 +163,7 @@ export default function VirtualKeyboard({ visible, layout, onClose }: Props) {
         <button className="btn sm" onMouseDown={e => e.preventDefault()} onClick={() => setMinimized(m => !m)}>
           {minimized ? 'Expandir' : 'Minimizar'}
         </button>
-        <button className="btn sm danger" onMouseDown={e => e.preventDefault()} onClick={onClose}>Cerrar</button>
+        <button className="btn sm" onMouseDown={e => e.preventDefault()} onClick={onClose}>Cerrar</button>
       </div>
 
       {!minimized && (

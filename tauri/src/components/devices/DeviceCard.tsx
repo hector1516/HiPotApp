@@ -209,7 +209,15 @@ export function DeviceCardBase({ deviceKey, markup, data, className, onOpenDetai
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       style={{ width: '100%' }}
+      role={onOpenDetail ? 'button' : undefined}
+      tabIndex={onOpenDetail ? 0 : undefined}
       onClick={onOpenDetail}
+      onKeyDown={onOpenDetail ? (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpenDetail();
+        }
+      } : undefined}
     >
       <div ref={hostRef} dangerouslySetInnerHTML={{ __html: markup }} />
       <span

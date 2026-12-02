@@ -68,6 +68,7 @@ export default function App() {
   const [elapsed, setElapsed] = useState('0:00');
   const [holdSeconds, setHoldSeconds] = useState(10);
   const [printStatus, setPrintStatus] = useState<'sending' | 'sent' | 'error' | null>(null);
+  const [warning, setWarning] = useState('');
   const [showReprint, setShowReprint] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -129,7 +130,7 @@ export default function App() {
       }
     }).then(fn => { unlistenPhase = fn; }).catch(() => {});
     listen<Record<string, number>>('test-values', event => {
-      if (event.payload) setValues(event.payload);
+      if (event.payload) setValues(prev => ({ ...prev, ...event.payload }));
     }).then(fn => { unlistenValues = fn; }).catch(() => {});
     return () => { unlistenPhase?.(); unlistenValues?.(); };
   }, []);
@@ -181,11 +182,13 @@ export default function App() {
     const onFocus = (e: FocusEvent) => {
       const t = e.target as HTMLInputElement;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
-        // Solo mostrar teclado automaticamente en el panel de admin (configuracion)
+        // Admin: cualquier campo. Manual: solo campos numéricos (sin abrir
+        // el teclado en los inputs de texto).
         const inAdmin = !!t.closest('.admin-panel');
-        if (!inAdmin) return;
         const inputMode = (t.inputMode || '').toLowerCase();
         const numeric = inputMode === 'numeric' || inputMode === 'decimal' || t.type === 'number';
+        const inManualNumeric = !!t.closest('.manual-panel') && numeric;
+        if (!inAdmin && !inManualNumeric) return;
         const kbPref = localStorage.getItem('keyboard_mode') || 'integrated';
         if (kbPref === 'windows') {
           (window as any).__TAURI__?.core?.invoke?.('show_touch_keyboard')?.catch?.(() => {});
@@ -268,7 +271,7 @@ export default function App() {
   const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = []; };
 
   const selectModel = async (model: string) => {
-    setError(''); setPhase('SCANNING');
+    setError(''); setWarning(''); setPhase('SCANNING');
     try {
       const r = await invoke<any>('get_recipe_by_model', { model });
       if (!r || !r.model) throw new Error('Receta no encontrada');
@@ -325,9 +328,21 @@ export default function App() {
       return;
     }
     if (!((recipe?.hipot_voltage ?? 0) > 0 && (recipe?.hipot_current_max ?? 0) > 0)) {
-      setError('La receta no tiene voltaje y corriente de Hipot configurados. Configúrelos en Configuración → Recetas.');
-      setPhase('ERROR');
-      return;
+      // Recetas sin Hipot de banco (p. ej. TEST-110) pueden continuar, pero
+      // el Hipot queda OMITIDO y se avisa: nunca un GOOD silencioso.
+      if (recipe?.model === 'TEST-110') {
+        setWarning('Receta sin Hipot de banco: la prueba eléctrica continuará con Hipot OMITIDO. El resultado no acredita Hipot.');
+        invoke('log_action', {
+          level: 'WARN', category: 'HIPOT', action: 'hipot_skipped_recipe',
+          detail: `Receta ${recipe.model} sin voltaje/corriente Hipot`, success: false,
+        }).catch(() => {});
+      } else {
+        setError('La receta no tiene voltaje y corriente de Hipot configurados. Configúrelos en Configuración → Recetas.');
+        setPhase('ERROR');
+        return;
+      }
+    } else {
+      setWarning('');
     }
     setBatch(code);
     setError('');
@@ -378,6 +393,9 @@ export default function App() {
 
       setValues(r?.values ?? {});
       setTestDetail(r);
+      if (r?.hipot_skipped === true) {
+        setWarning('Hipot OMITIDO: la receta no tiene voltaje/corriente/tiempo de Hipot configurados. El resultado no acredita Hipot.');
+      }
       const s = Math.round((Date.now() - start) / 1000);
       setElapsed(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
       setFinal(r?.final === 'GOOD' ? 'GOOD' : 'BAD');
@@ -434,7 +452,7 @@ export default function App() {
       if (!Number.isNaN(v) && v >= 3 && v <= 60) setHoldSeconds(v);
     }).catch(() => {});
     setView('home'); setSerial(''); setBatch('');
-    setError(''); setExecId(null); setValues({}); setTestDetail(null);
+    setError(''); setWarning(''); setExecId(null); setValues({}); setTestDetail(null);
     if (recipe) { setStep(stepNumber('serial')); setPhase('LOADED'); }
     else { setStep(stepNumber('model')); setPhase('IDLE'); }
   };
@@ -588,16 +606,17 @@ export default function App() {
               { label: 'Modelo', value: recipe?.model ?? '-', ok: null },
               { label: 'Serie', value: serial || '-', ok: null },
               { label: 'Batch', value: batch || '-', ok: null },
-              { label: `Exec #${execId ?? '-'} · Hipot`, value: testDetail?.hipot === true ? 'PASS' : testDetail?.hipot === false ? 'FAIL' : '—', ok: testDetail?.hipot ?? null },
+              { label: `Exec #${execId ?? '-'} · Hipot`, value: testDetail?.hipot_skipped ? 'OMITIDO' : testDetail?.hipot === true ? 'PASS' : testDetail?.hipot === false ? 'FAIL' : '—', ok: testDetail?.hipot_skipped ? null : (testDetail?.hipot ?? null) },
               { label: 'Eléctrica', value: testDetail?.skipped_electrical ? 'OMITIDA' : testDetail?.plc === true ? 'PASS' : testDetail?.plc === false ? 'FAIL' : '—', ok: testDetail?.skipped_electrical ? false : (testDetail?.plc ?? null) },
             ]}
             error={error}
+            warning={warning}
             detail={testDetail}
             onNext={reset} onReprint={reprintCurrent} />
         )}
         {view === 'admin' && <AdminPanel onBack={reset} adminBatch={adminBatch} />}
         {view === 'manual' && <ManualScreen onBack={reset} hardwareReady={health} />}
-        {view === 'live' && <LiveScreen onBack={() => setView('home')} hardwareReady={health} phase={phase} limits={limits} values={values} />}
+        {view === 'live' && <LiveScreen onBack={() => setView('home')} hardwareReady={health} phase={phase} limits={limits} values={values} components={recipe?.components ?? []} />}
         {view === 'logic' && <LogicScreen onBack={() => setView('home')} adminBatch={adminBatch} />}
           </motion.div>
         </AnimatePresence>
@@ -616,7 +635,7 @@ export default function App() {
           <span className="pill warn" style={{ fontSize: 11 }}>Paro de emergencia no disponible</span>
         )}
         <span className="spacer" />
-        <span style={{ color: 'var(--muted-2)', fontSize: 11 }}>Offline-first · Windows 11 · v1.4.0 · Ctrl+Shift+K GodMode · Ctrl+Shift+M Manual</span>
+        <span style={{ color: 'var(--muted-2)', fontSize: 11 }}>Offline-first · Windows 11 · v1.4.1 · Ctrl+Shift+K GodMode · Ctrl+Shift+M Manual</span>
       </footer>
 
       <ReprintPopup open={showReprint} onClose={() => setShowReprint(false)} />

@@ -37,6 +37,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const [outBusy, setOutBusy] = useState<string | null>(null);
   const devices = useDevices();
   const hipotStatus = devices.data.hipot ?? { connected: false };
+  const estopActive = devices.data.estop?.active === true;
 
   const loadPlcTags = () => {
     invoke<any[]>('plc_tags_list')
@@ -128,6 +129,14 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     setHipotTime(String(detail.hipot_time ?? 10));
   }, [detail?.id]);
 
+  // Al cambiar de receta, las lecturas anteriores dejan de ser válidas.
+  useEffect(() => {
+    setValues({});
+    setLastResults({});
+    setHipotDevice('');
+    setHipot(null);
+  }, [rid]);
+
   const items: { name: string; min: number; max: number; enabled: boolean }[] =
     (detail?.components ?? []).map((c: any) => ({
       name: c.name, min: c.min, max: c.max, enabled: c.enabled !== false,
@@ -147,6 +156,10 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
 
   const testOne = async (name: string, max: number) => {
     if (active) return;
+    if (estopActive) {
+      setErr('Paro de emergencia activo. Libere el botón físico antes de probar.');
+      return;
+    }
     const total = Math.max(1, Math.floor(Number(testSeconds) || 20));
     setActive(name); setErr(''); setRemaining(total);
     const outputKey = name.toUpperCase() === 'DEFROST' ? 'HEATERS' : name.toUpperCase();
@@ -205,28 +218,70 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     }
   };
 
+  const hipotStatusOnce = async () => {
+    try {
+      const r = await invoke<any>('hipot_test', { action: 'STATUS' });
+      if (r?.error) return null;
+      return r;
+    } catch {
+      return null;
+    }
+  };
+
+  const waitHipotResult = async (timeoutSeconds: number) => {
+    const started = Date.now();
+    const timeoutMs = Math.max(30, timeoutSeconds + 30) * 1000;
+    while (Date.now() - started < timeoutMs) {
+      await new Promise(res => setTimeout(res, 500));
+      const status = await hipotStatusOnce();
+      if (!status) continue;
+      const text = String(status?.parsed?.status ?? '').toUpperCase();
+      if (text.includes('PASS') || text.includes('FAIL') || text.includes('ABORT')) {
+        return status;
+      }
+    }
+    return null;
+  };
+
   const runPending = async () => {
     const action = pending;
     setPending(null);
     if (!action) return;
     if (action === 'START') {
+      if (estopActive) {
+        setErr('Paro de emergencia activo. Libere el botón físico antes de iniciar Hipot.');
+        return;
+      }
       const v = Number(hipotVoltage);
       const i = Number(hipotCurrent);
       const t = Number(hipotTime);
-      if (v <= 0 || i <= 0 || t <= 0) {
-        setErr('Configure voltaje, corriente y tiempo Hipot antes de iniciar.');
+      if (!Number.isFinite(v) || v <= 0 || v > 5000) {
+        setErr('Voltaje Hipot inválido: use un valor entre 1 y 5000 V.');
+        return;
+      }
+      if (!Number.isFinite(i) || i <= 0 || i > 20) {
+        setErr('Corriente Hipot inválida: use un valor entre 0.1 y 20 mA.');
+        return;
+      }
+      if (!Number.isFinite(t) || t <= 0 || t > 180) {
+        setErr('Tiempo Hipot inválido: use un valor entre 1 y 180 s.');
         return;
       }
       try {
         const prep = await invoke<any>('hipot_prepare', { voltage: v, currentMax: i, time: t });
-        if (prep?.error) throw new Error(prep.error);
+        if (prep?.error || prep?.ok === false) throw new Error(prep?.error ?? 'No se pudo preparar el Hipot');
       } catch (e: any) {
         setErr(String(e?.message ?? e));
         return;
       }
-    }
-    const result = await hipotCmd(action);
-    if (action === 'START' && result?.parsed) {
+      const started = await hipotCmd('START');
+      if (!started) return;
+      // El ACK de START no es resultado: esperar PASS/FAIL/ABORT por TD?.
+      const result = await waitHipotResult(t);
+      if (!result) {
+        setErr('Hipot sin resultado final (tiempo de espera agotado). Consulte el estado del equipo.');
+        return;
+      }
       const device = hipotDevice || items[0]?.name || 'GENERAL';
       setLastHipot(prev => ({
         ...prev,
@@ -236,7 +291,9 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
           at: new Date().toLocaleTimeString(),
         },
       }));
+      return;
     }
+    await hipotCmd(action);
   };
 
   const aside = (
@@ -289,7 +346,6 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       </div>
 
       <div className="rail-actions">
-        <button className="btn" style={{ width: '100%' }} onClick={onBack}>← Volver al inicio</button>
         <div className="rail-status" style={{ fontSize: 11, color: 'var(--on-rail-muted)' }}>
           <span>DB1.DBW110 = 2 (manual)</span>
         </div>
@@ -299,15 +355,22 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
 
   return (
     <>
-      <SplitLayout aside={aside}>
+      <SplitLayout className="manual-panel" aside={aside}>
         <PageHeader
           eyebrow="Hardware · Manual"
           title="Prueba componente por componente"
           subtitle="Solo un componente activo a la vez. Los resultados no se registran."
           actions={recipe ? <span className="pill accent">{recipe.model}</span> : null}
+          onBack={onBack}
         />
 
         {err && <div className="alert">{err}</div>}
+        {estopActive && (
+          <div className="alert warn" style={{ marginBottom: 12 }}>
+            <b>Paro de emergencia activo.</b>
+            <span style={{ fontWeight: 500 }}> Libere el botón físico antes de probar componentes o iniciar Hipot.</span>
+          </div>
+        )}
 
         <DeviceCards
           values={values}
@@ -365,7 +428,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                 {!items.length && <option value="">Sin componentes</option>}
               </select>
             </div>
-            <button className="btn ok" onClick={() => setPending('START')}>Iniciar Hipot</button>
+            <button className="btn ok" disabled={estopActive} onClick={() => setPending('START')}>Iniciar Hipot</button>
             <button className="btn danger" onClick={() => setPending('STOP')}>Detener</button>
             <button className="btn" onClick={() => hipotCmd('STATUS')}>Consultar estado</button>
           </div>
@@ -404,7 +467,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
               <div className="rail-eyebrow" style={{ margin: 0 }}>Hardware manual</div>
               <h3 style={{ margin: '2px 0 0 0' }}>Salidas app → PLC</h3>
             </div>
-            <button className="btn danger sm" onClick={allOutputsOff} disabled={outBusy !== null}>
+            <button type="button" className="btn sm" onClick={allOutputsOff} disabled={outBusy !== null}>
               {outBusy === 'ALL' ? 'Apagando…' : 'Todo OFF'}
             </button>
           </div>
@@ -425,8 +488,8 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                       <td><span className={`pill ${on ? 'on' : 'off'}`}>{on ? 'ENERGIZADA' : 'APAGADA'}</span></td>
                       <td>
                         <div className="row" style={{ gap: 4 }}>
-                          <button className="btn sm ok" disabled={busy || on} onClick={() => manualOutput(meta.key, true)}>ON</button>
-                          <button className="btn sm" disabled={busy || !on} onClick={() => manualOutput(meta.key, false)}>OFF</button>
+                          <button type="button" className="btn sm accent" disabled={busy || on} onClick={() => manualOutput(meta.key, true)}>ON</button>
+                          <button type="button" className="btn sm" disabled={busy || !on} onClick={() => manualOutput(meta.key, false)}>OFF</button>
                         </div>
                       </td>
                     </tr>
@@ -542,7 +605,8 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                     </span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0' }}>
-                    <Gauge label={c.name} value={v ?? 0} min={c.min} max={c.max} size={124} />
+                    <Gauge label={c.name} value={v ?? 0} min={c.min} max={c.max} size={124}
+                      unknown={v === undefined || !Number.isFinite(v)} />
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--muted)', minHeight: 32, marginTop: 4 }}>
                     {last
@@ -552,7 +616,8 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                   <button
                     className={`btn ${measuring ? '' : 'primary'}`}
                     style={{ width: '100%', marginTop: 8 }}
-                    disabled={busy || !c.enabled}
+                    disabled={busy || !c.enabled || estopActive}
+                    title={estopActive ? 'Paro de emergencia activo' : undefined}
                     onClick={() => testOne(c.name, c.max)}
                   >
                     {measuring ? `Midiendo… ${remaining}s` : `Probar ${testSeconds}s`}

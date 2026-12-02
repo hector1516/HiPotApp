@@ -4,7 +4,7 @@ import { SplitLayout } from '../components/SplitLayout';
 import { PageHeader } from '../components/PageHeader';
 
 export function ResultScreen({
-  status, rows, duration, holdSeconds = 10, printStatus = null, error, detail, onNext, onReprint,
+  status, rows, duration, holdSeconds = 10, printStatus = null, error, warning = '', detail, onNext, onReprint,
 }: {
   status: 'GOOD' | 'BAD';
   rows: { label: string; value: string; ok: boolean | null }[];
@@ -12,22 +12,28 @@ export function ResultScreen({
   holdSeconds?: number;
   printStatus?: 'sending' | 'sent' | 'error' | null;
   error?: string;
+  warning?: string;
   detail?: any;
   onNext: () => void;
   onReprint?: () => void;
 }) {
   const good = status === 'GOOD';
+  const hipotSkipped = detail?.hipot_skipped === true;
   const [remaining, setRemaining] = useState(holdSeconds);
   const [held, setHeld] = useState(false);
   const rafRef = useRef<number | null>(null);
+  const heldRef = useRef(false);
   const startRef = useRef<number>(Date.now());
   const onNextRef = useRef(onNext);
   useEffect(() => { onNextRef.current = onNext; }, [onNext]);
 
   useEffect(() => {
+    heldRef.current = false;
+    setHeld(false);
     setRemaining(holdSeconds);
     startRef.current = Date.now();
     const tick = () => {
+      if (heldRef.current) return;
       const elapsed = (Date.now() - startRef.current) / 1000;
       const left = Math.max(0, Math.ceil(holdSeconds - elapsed));
       setRemaining(left);
@@ -37,6 +43,13 @@ export function ResultScreen({
     rafRef.current = window.setTimeout(tick, 200) as unknown as number;
     return () => { if (rafRef.current) clearTimeout(rafRef.current); };
   }, [holdSeconds]);
+
+  const skipHold = () => {
+    if (rafRef.current) clearTimeout(rafRef.current);
+    rafRef.current = null;
+    heldRef.current = true;
+    setHeld(true);
+  };
 
   const progress = holdSeconds > 0 && !held ? remaining / holdSeconds : 0;
   const failure = error || (Array.isArray(detail?.errors) ? detail.errors.join(' | ') : '');
@@ -48,9 +61,13 @@ export function ResultScreen({
     <>
       <div>
         <div className="rail-eyebrow">Resultado final</div>
-        <h2 className="rail-title">{good ? 'Unidad aprobada' : 'Unidad rechazada'}</h2>
+        <h2 className="rail-title">{good ? (hipotSkipped ? 'Unidad aprobada · Hipot omitido' : 'Unidad aprobada') : 'Unidad rechazada'}</h2>
         <p className="rail-sub">
-          {good ? 'Ambas pruebas pasaron. Puede continuar con la siguiente unidad.' : 'Una o más pruebas fallaron. Revise la unidad y el historial.'}
+          {good
+            ? hipotSkipped
+              ? 'Prueba eléctrica aprobada. El Hipot se omitió: la receta no lo configura.'
+              : 'Ambas pruebas pasaron. Puede continuar con la siguiente unidad.'
+            : 'Una o más pruebas fallaron. Revise la unidad y el historial.'}
         </p>
       </div>
 
@@ -99,7 +116,7 @@ export function ResultScreen({
         <button className="btn primary" style={{ width: '100%' }} onClick={onNext}>
           Siguiente unidad →
         </button>
-        <button className="btn" style={{ width: '100%' }} onClick={() => setHeld(true)} disabled={held}>
+        <button className="btn" style={{ width: '100%' }} onClick={skipHold} disabled={held}>
           Omitir espera
         </button>
       </div>
@@ -110,7 +127,7 @@ export function ResultScreen({
     <SplitLayout aside={aside}>
       <PageHeader
         eyebrow={good ? 'Resultado: BUENO' : 'Resultado: MALO'}
-        title={good ? 'Prueba completada correctamente' : 'Prueba con fallo'}
+        title={good ? (hipotSkipped ? 'Prueba eléctrica completada · Hipot omitido' : 'Prueba completada correctamente') : 'Prueba con fallo'}
         subtitle="Resumen de la ejecución y estado de impresión de la etiqueta."
         actions={
           onReprint ? (
@@ -118,6 +135,25 @@ export function ResultScreen({
           ) : null
         }
       />
+
+      <AnimatePresence>
+        {(hipotSkipped || warning) && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="alert warn"
+            style={{ marginBottom: 16 }}
+          >
+            <div style={{ flex: 1 }}>
+              <b>Hipot OMITIDO</b>
+              <div style={{ fontWeight: 500, fontSize: 12, marginTop: 2 }}>
+                {warning || 'La receta no tiene voltaje/corriente/tiempo de Hipot configurados. Este resultado no acredita la prueba de Hipot.'}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {good && printStatus && (
@@ -133,7 +169,7 @@ export function ResultScreen({
                 {printStatus === 'sending' ? 'Enviando etiqueta a Zebra ZT231…' : printStatus === 'sent' ? 'Etiqueta impresa · Zebra ZT231' : 'No se pudo imprimir la etiqueta'}
               </b>
               <div style={{ fontWeight: 500, fontSize: 12, marginTop: 2 }}>
-                {printStatus === 'sent' ? 'BUENO en eléctrica e Hipot · Etiqueta generada' : printStatus === 'sending' ? 'Impresión automática por resultado BUENO' : 'Use Reimprimir etiqueta o Historial → Reimprimir.'}
+                {printStatus === 'sent' ? (hipotSkipped ? 'BUENO en eléctrica · Hipot omitido · Etiqueta generada' : 'BUENO en eléctrica e Hipot · Etiqueta generada') : printStatus === 'sending' ? 'Impresión automática por resultado BUENO' : 'Use Reimprimir etiqueta o Historial → Reimprimir.'}
               </div>
             </div>
             {printStatus === 'sending' && (

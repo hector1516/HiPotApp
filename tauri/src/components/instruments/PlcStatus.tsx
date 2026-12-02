@@ -24,7 +24,8 @@ export type PlcDataSource = 'DB100' | 'SZL' | 'cache' | 'none';
 
 export type OutputQ =
   | 'q0.0' | 'q0.1' | 'q0.2' | 'q0.3' | 'q0.4' | 'q0.5' | 'q0.6' | 'q0.7'
-  | 'q1.0' | 'q1.1' | 'q1.2' | 'q1.3' | 'q1.4' | 'q1.5' | 'q1.6' | 'q1.7';
+  | 'q1.0' | 'q1.1' | 'q1.2' | 'q1.3' | 'q1.4' | 'q1.5' | 'q1.6' | 'q1.7'
+  | 'q2.0' | 'q2.1' | 'q2.2' | 'q2.3' | 'q2.4' | 'q2.5' | 'q2.6' | 'q2.7';
 
 export interface PlcStatusData {
   connection: PlcConnection;
@@ -192,6 +193,14 @@ export function PlcStatus({ data, onOpenDetail, className }: PlcStatusProps) {
       <div
         ref={hostRef}
         onClick={onOpenDetail}
+        role={onOpenDetail ? 'button' : undefined}
+        tabIndex={onOpenDetail ? 0 : undefined}
+        onKeyDown={onOpenDetail ? (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onOpenDetail();
+          }
+        } : undefined}
         style={{ cursor: onOpenDetail ? 'pointer' : 'default' }}
         // El SVG es contenido fijo y versionado; los datos entran por data-field.
         dangerouslySetInnerHTML={{ __html: svgMarkup }}

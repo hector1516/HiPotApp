@@ -18,6 +18,19 @@ use std::sync::{Mutex, OnceLock};
 
 static CONFIG_CACHE: OnceLock<Mutex<serde_json::Value>> = OnceLock::new();
 static TEST_RUNNING: AtomicBool = AtomicBool::new(false);
+// Sesión admin en backend. Se abre con auth_login de un usuario admin y
+// permite que los comandos que la UI llama sin `user` sigan protegidos.
+static ADMIN_SESSION: Mutex<Option<String>> = Mutex::new(None);
+
+const SENSITIVE_CONFIG_KEYS: &[&str] = &[
+    "sql_password",
+    "db_local_password",
+    "password_hash",
+    "password",
+    "api_key",
+    "secret",
+    "token",
+];
 
 struct TestRunningGuard;
 
@@ -51,13 +64,60 @@ fn config_cache() -> &'static Mutex<serde_json::Value> {
     CONFIG_CACHE.get_or_init(|| Mutex::new(default_config_json()))
 }
 
-/// Configuración en memoria. Nunca bloquea esperando SQL Express.
-#[tauri::command]
-fn get_config() -> serde_json::Value {
+/// Configuración en memoria sin redactar. Solo para uso interno (sync, ODBC).
+fn get_config_raw() -> serde_json::Value {
     config_cache()
         .lock()
         .map(|guard| guard.clone())
         .unwrap_or_else(|_| default_config_json())
+}
+
+fn redact_config(value: &mut serde_json::Value) {
+    if let Some(obj) = value.as_object_mut() {
+        for key in SENSITIVE_CONFIG_KEYS {
+            if obj.contains_key(*key) {
+                obj.insert((*key).to_string(), serde_json::json!(""));
+            }
+        }
+    }
+}
+
+/// La UI ya no recibe `sql_password`. Si construye una cadena ODBC con
+/// `Pwd=` vacío, el backend rellena la contraseña guardada.
+fn inject_saved_sql_password(conn_str: &str) -> String {
+    let cfg = get_config_raw();
+    let pwd = cfg
+        .get("sql_password")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if pwd.is_empty() {
+        return conn_str.to_string();
+    }
+    let lower = conn_str.to_ascii_lowercase();
+    if let Some(pos) = lower.find("pwd=") {
+        let start = pos + 4;
+        let rest = &conn_str[start..];
+        let end = rest.find(';').unwrap_or(rest.len());
+        if rest[..end].trim().is_empty() {
+            return format!("{}{}{}", &conn_str[..start], pwd, &rest[end..]);
+        }
+        return conn_str.to_string();
+    }
+    if lower.contains("uid=") {
+        return format!("{};Pwd={};", conn_str.trim_end_matches(';'), pwd);
+    }
+    conn_str.to_string()
+}
+
+/// Configuración en memoria para el frontend. Nunca bloquea esperando SQL
+/// Express y nunca expone contraseñas, hashes ni tokens.
+#[tauri::command]
+fn get_config() -> serde_json::Value {
+    let mut value = get_config_raw();
+    redact_config(&mut value);
+    value
 }
 
 fn reload_config_from_db() {
@@ -117,8 +177,25 @@ fn db_retry() -> String {
     "retrying".to_string()
 }
 
-#[tauri::command]
-fn set_config(values: serde_json::Value) -> String {
+fn persist_config(values: serde_json::Value) -> String {
+    // Un campo secreto vacío desde la UI significa "no cambiar": la UI ya no
+    // recibe el valor real y no debe borrarlo al guardar otros campos.
+    let mut values = values;
+    if let Some(obj) = values.as_object_mut() {
+        for key in SENSITIVE_CONFIG_KEYS {
+            let empty = obj
+                .get(*key)
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().is_empty())
+                .unwrap_or(false);
+            if empty {
+                obj.remove(*key);
+            }
+        }
+    }
+    if values.as_object().map(|o| o.is_empty()).unwrap_or(true) {
+        return "saved".to_string();
+    }
     match db::repo::config_set(&values) {
         Ok(_) => {
             if let Ok(mut cache) = config_cache().lock() {
@@ -132,6 +209,14 @@ fn set_config(values: serde_json::Value) -> String {
         }
         Err(e) => format!("error: {}", e),
     }
+}
+
+#[tauri::command]
+fn set_config(values: serde_json::Value, user: Option<String>) -> String {
+    if let Err(e) = require_admin_optional(user.as_deref()) {
+        return format!("error: {}", e);
+    }
+    persist_config(values)
 }
 
 #[tauri::command]
@@ -181,14 +266,33 @@ fn show_touch_keyboard() {
     }
 }
 
+fn is_safe_external_url(url: &str) -> bool {
+    let url = url.trim();
+    if !url.to_ascii_lowercase().starts_with("https://") {
+        return false;
+    }
+    // Sin espacios, controles ni metacaracteres de shell/URL.
+    !url.chars().any(|c| {
+        c.is_whitespace()
+            || c.is_control()
+            || matches!(c, '"' | '\'' | '&' | '|' | '<' | '>' | '^' | '`' | '%')
+    })
+}
+
 #[tauri::command]
-fn open_external(url: String) {
+fn open_external(url: String) -> Result<(), String> {
+    if !is_safe_external_url(&url) {
+        return Err("URL externa rechazada: solo se permite https:// sin metacaracteres".to_string());
+    }
     #[cfg(target_os = "windows")]
     {
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", &url])
-            .spawn();
+        // Sin `cmd`: la URL se pasa como argumento directo al handler.
+        std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", url.trim()])
+            .spawn()
+            .map_err(|e| format!("No se pudo abrir la URL: {}", e))?;
     }
+    Ok(())
 }
 
 // --- Calibración analógica ---
@@ -254,7 +358,7 @@ fn calibration_save(payload: serde_json::Value, user: String) -> String {
         user.trim().to_string()
     };
     let stored = cal.storage_json();
-    let result = set_config(serde_json::json!({
+    let result = persist_config(serde_json::json!({
         "analog_calibration": stored,
         "analog_calibration_version": version.to_string(),
         "analog_calibration_updated_at": now,
@@ -358,7 +462,7 @@ fn output_map_save(payload: serde_json::Value, user: String) -> String {
         user.trim().to_string()
     };
     let stored = map.storage_json();
-    let result = set_config(serde_json::json!({
+    let result = persist_config(serde_json::json!({
         "output_map": stored,
         "output_map_version": version.to_string(),
         "output_map_updated_at": now,
@@ -462,7 +566,7 @@ fn variable_mappings_save(items: serde_json::Value, user: String) -> String {
     let now = chrono::Local::now()
         .format("%Y-%m-%d %H:%M:%S")
         .to_string();
-    let result = set_config(serde_json::json!({
+    let result = persist_config(serde_json::json!({
         "output_map": stored,
         "output_map_version": version.to_string(),
         "output_map_updated_at": now,
@@ -501,6 +605,31 @@ fn require_admin(user: &str) -> Result<(), String> {
     } else {
         Err(format!("El usuario {} no tiene rol de administrador", user.trim()))
     }
+}
+
+fn admin_session() -> Option<String> {
+    ADMIN_SESSION
+        .lock()
+        .ok()
+        .and_then(|guard| guard.clone())
+}
+
+fn set_admin_session(user: &str) {
+    if let Ok(mut guard) = ADMIN_SESSION.lock() {
+        *guard = Some(user.trim().to_uppercase());
+    }
+}
+
+/// Autorización para comandos que la UI puede llamar sin `user` (usa la
+/// sesión admin abierta por `auth_login`). GODMODE sigue siendo bypass.
+fn require_admin_optional(user: Option<&str>) -> Result<(), String> {
+    if let Some(user) = user.filter(|u| !u.trim().is_empty()) {
+        return require_admin(user);
+    }
+    if let Some(session) = admin_session() {
+        return require_admin(&session);
+    }
+    Err("Se requiere usuario administrador (sesión no iniciada)".to_string())
 }
 
 fn config_text(config: &serde_json::Value, key: &str) -> String {
@@ -556,7 +685,7 @@ fn logic_flow_save_draft(payload: serde_json::Value, user: String) -> String {
         user.trim().to_string()
     };
     let stored = flow.storage_json();
-    let result = set_config(serde_json::json!({
+    let result = persist_config(serde_json::json!({
         "logic_flow_draft": stored,
         "logic_flow_draft_version": version.to_string(),
         "logic_flow_draft_at": now,
@@ -603,7 +732,7 @@ fn logic_flow_publish(user: String) -> String {
     };
     let stored = draft.storage_json();
     let previous = config_text(&config, "logic_flow_published");
-    let result = set_config(serde_json::json!({
+    let result = persist_config(serde_json::json!({
         "logic_flow_previous_published": previous,
         "logic_flow_previous_version": config_text(&config, "logic_flow_published_version"),
         "logic_flow_previous_at": config_text(&config, "logic_flow_published_at"),
@@ -658,7 +787,7 @@ fn logic_flow_rollback(user: String) -> String {
     };
     let current = config_text(&config, "logic_flow_published");
     let stored = previous.storage_json();
-    let result = set_config(serde_json::json!({
+    let result = persist_config(serde_json::json!({
         "logic_flow_previous_published": current,
         "logic_flow_previous_version": config_text(&config, "logic_flow_published_version"),
         "logic_flow_previous_at": config_text(&config, "logic_flow_published_at"),
@@ -706,7 +835,7 @@ fn plc_config_get() -> serde_json::Value {
 
 #[tauri::command]
 fn plc_config_set(ip: String, rack: u16, slot: u16) -> String {
-    set_config(serde_json::json!({
+    persist_config(serde_json::json!({
         "plc_ip": ip,
         "plc_rack": rack.to_string(),
         "plc_slot": slot.to_string(),
@@ -971,6 +1100,12 @@ fn plc_tags_delete(id: i64) -> String {
 
 #[tauri::command]
 fn plc_tag_write_by_id(tag_id: i64, value: serde_json::Value) -> String {
+    if TEST_RUNNING.load(Ordering::SeqCst) {
+        return "error: no se puede escribir un tag con una secuencia en curso".to_string();
+    }
+    if runtime::is_estop() {
+        return "error: paro de emergencia activo".to_string();
+    }
     let tag = match db::repo::plc_tag_get(tag_id) {
         Ok(v) => v,
         Err(e) => return format!("error: {}", e),
@@ -984,10 +1119,15 @@ fn plc_tag_write_by_id(tag_id: i64, value: serde_json::Value) -> String {
     let bit = tag.get("bit").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let cfg = plc_cfg();
     match plc::connect(&cfg, 1500) {
-        Ok(mut c) => match plc::write_tag(&mut c, db_number, offset, data_type, &value, bit) {
-            Ok(_) => "OK".to_string(),
-            Err(e) => format!("error: {}", e),
-        },
+        Ok(mut c) => {
+            if let Ok(true) = bridge_estop_active(&mut c, &get_config()) {
+                return "error: paro de emergencia activo".to_string();
+            }
+            match plc::write_tag(&mut c, db_number, offset, data_type, &value, bit) {
+                Ok(_) => "OK".to_string(),
+                Err(e) => format!("error: {}", e),
+            }
+        }
         Err(e) => format!("error: {}", e),
     }
 }
@@ -1099,17 +1239,71 @@ fn plc_io_status() -> serde_json::Value {
     }
 }
 
+/// Salida lógica mapeada a `q`, si existe. Sirve para aplicar interlocks a
+/// escrituras crudas por dirección Q.
+fn logical_key_for_q(map: &output_map::OutputMap, q: &str) -> Option<&'static str> {
+    output_map::LOGICAL_OUTPUTS.iter().find_map(|(key, _, _)| {
+        map.q(key)
+            .ok()
+            .filter(|mapped| mapped.eq_ignore_ascii_case(q.trim()))
+            .map(|_| *key)
+    })
+}
+
+/// Verifica el paro leyendo el PLC puente. Devuelve `true` si está activo.
+fn bridge_estop_active(client: &mut plc::PlcClient, config: &serde_json::Value) -> Result<bool, String> {
+    let nc = config
+        .get("estop_nc")
+        .and_then(|v| v.as_str())
+        .unwrap_or("1")
+        != "0";
+    let bridge = plc::read_bridge(client)?;
+    let raw = bridge.get("estop").and_then(|v| v.as_bool()).unwrap_or(false);
+    Ok(if nc { !raw } else { raw })
+}
+
 #[tauri::command]
 fn plc_io_write(q: String, value: bool) -> String {
+    if TEST_RUNNING.load(Ordering::SeqCst) {
+        return "error: no se puede escribir una salida con una secuencia en curso".to_string();
+    }
+    if runtime::is_estop() {
+        return "error: paro de emergencia activo".to_string();
+    }
     if !config_flag("plc_enabled") {
         return "error: PLC no habilitado".to_string();
     }
-    let cfg = plc_cfg();
+    let config = get_config();
+    let map = output_map::OutputMap::from_config(&config);
+    let logical = logical_key_for_q(&map, &q);
+    let cfg = plc::config_from(&config);
     match plc::connect(&cfg, 1500) {
-        Ok(mut c) => match plc::write_bridge_output(&mut c, &q, value) {
-            Ok(_) => "OK".to_string(),
-            Err(e) => format!("error: {}", e),
-        },
+        Ok(mut c) => {
+            if value {
+                match bridge_estop_active(&mut c, &config) {
+                    Ok(true) => {
+                        return "error: paro de emergencia activo; salida no energizada".to_string()
+                    }
+                    Ok(false) => {}
+                    Err(e) => return format!("error: no se pudo verificar el paro: {}", e),
+                }
+            }
+            let result = match logical {
+                Some(key) => plc::interlocked_writes(&map, &[(key, value)]).and_then(|writes| {
+                    let refs: Vec<(&str, bool)> = writes
+                        .iter()
+                        .map(|(addr, state)| (addr.as_str(), *state))
+                        .collect();
+                    plc::write_bridge_outputs_checked(&mut c, &refs)
+                }),
+                None => plc::write_bridge_outputs_checked(&mut c, &[(q.as_str(), value)]),
+            };
+            match result {
+                Ok(warnings) if warnings.is_empty() => "OK".to_string(),
+                Ok(warnings) => format!("OK (warning: {})", warnings.join(" | ")),
+                Err(e) => format!("error: {}", e),
+            }
+        }
         Err(e) => format!("error: {}", e),
     }
 }
@@ -1203,9 +1397,9 @@ fn device_snapshot_blocking() -> serde_json::Value {
             None => false,
         }
     };
-    if estop_active {
-        runtime::set_estop(true);
-    }
+    // Mantiene el latch en ambos sentidos: al liberar el paro se limpia el
+    // E-stop, pero el aborto residual solo lo limpia un nuevo ciclo.
+    runtime::set_estop(estop_active);
     let estop = serde_json::json!({
         "active": estop_active,
         "connected": plc.get("connected").cloned().unwrap_or(serde_json::json!(false)),
@@ -1222,10 +1416,15 @@ fn device_snapshot_blocking() -> serde_json::Value {
     } else {
         serde_json::json!({})
     };
-    let hipot_live = hipot_res
-        .get("parsed")
-        .cloned()
-        .unwrap_or_else(|| serde_json::json!({}));
+    let hipot_live = if running {
+        // Telemetría real del último TD? durante la prueba.
+        hipot::last_td()
+    } else {
+        hipot_res
+            .get("parsed")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({}))
+    };
     let hipot_connected = hipot_enabled
         && (running || (hipot_res.get("error").is_none() && !hipot_live.as_object().map(|o| o.is_empty()).unwrap_or(true)));
     let hipot = serde_json::json!({
@@ -1349,41 +1548,58 @@ fn plc_manual_output(key: String, value: bool) -> serde_json::Value {
     if !config_flag("plc_enabled") {
         return serde_json::json!({ "error": "PLC no habilitado" });
     }
+    if runtime::is_estop() {
+        return serde_json::json!({ "error": "Paro de emergencia activo; salida no energizada" });
+    }
     let map = output_map::OutputMap::from_config(&config);
     let q = match map.q(&key) {
         Ok(q) => q.to_string(),
+        Err(e) => return serde_json::json!({ "error": e }),
+    };
+    let writes = match plc::interlocked_writes(&map, &[(key.as_str(), value)]) {
+        Ok(writes) => writes,
         Err(e) => return serde_json::json!({ "error": e }),
     };
     let cfg = plc::config_from(&config);
     match plc::connect(&cfg, 1500) {
         Ok(mut c) => {
             if value {
-                let nc = config
-                    .get("estop_nc")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("1")
-                    != "0";
-                match plc::read_bridge(&mut c) {
-                    Ok(bridge) => {
-                        let raw = bridge.get("estop").and_then(|v| v.as_bool()).unwrap_or(false);
-                        let active = if nc { !raw } else { raw };
-                        if active {
-                            return serde_json::json!({ "error": "Paro de emergencia activo; salida no energizada" });
-                        }
+                match bridge_estop_active(&mut c, &config) {
+                    Ok(true) => {
+                        return serde_json::json!({ "error": "Paro de emergencia activo; salida no energizada" });
                     }
+                    Ok(false) => {}
                     Err(e) => {
                         return serde_json::json!({ "error": format!("No se pudo verificar el paro: {}", e) });
                     }
                 }
             }
-            match plc::write_bridge_output(&mut c, &q, value) {
-                Ok(_) => {
+            let refs: Vec<(&str, bool)> = writes
+                .iter()
+                .map(|(addr, state)| (addr.as_str(), *state))
+                .collect();
+            match plc::write_bridge_outputs_checked(&mut c, &refs) {
+                Ok(warnings) => {
+                    let detail = if warnings.is_empty() {
+                        format!("{} ({}) = {}", key, q, value)
+                    } else {
+                        format!("{} ({}) = {} · {}", key, q, value, warnings.join(" | "))
+                    };
                     let _ = db::repo::log_add(
                         "INFO", "PLC", "manual_output",
-                        Some(&format!("{} ({}) = {}", key, q, value)),
-                        None, None, None, None, true, None,
+                        Some(&detail),
+                        None, None, None, None, warnings.is_empty(), None,
                     );
-                    serde_json::json!({ "ok": true, "key": key, "q": q, "value": value })
+                    let mut response = serde_json::json!({ "ok": true, "key": key, "q": q, "value": value });
+                    if !warnings.is_empty() {
+                        if let Some(obj) = response.as_object_mut() {
+                            obj.insert(
+                                "warning".to_string(),
+                                serde_json::json!(warnings.join(" | ")),
+                            );
+                        }
+                    }
+                    response
                 }
                 Err(e) => serde_json::json!({ "error": format!("{}: {}", q, e) }),
             }
@@ -1432,7 +1648,12 @@ fn plc_abort() -> String {
     let cfg = plc::config_from(&config);
     match plc::connect(&cfg, 1500) {
         Ok(mut c) => {
-            let _ = plc::stop(&mut c);
+            if let Err(e) = plc::stop(&mut c) {
+                let _ = db::repo::log_add(
+                    "WARN", "PLC", "abort_stop", Some("STOP del PLC falló durante el aborto"),
+                    None, None, None, None, false, Some(&e),
+                );
+            }
             let _ = plc::set_mode(&mut c, 1);
             let values: Vec<(&str, bool)> = addresses.iter().map(|q| (q.as_str(), false)).collect();
             let first_error = plc::write_bridge_outputs(&mut c, &values).err();
@@ -1472,7 +1693,7 @@ fn hipot_config_get() -> serde_json::Value {
 
 #[tauri::command]
 fn hipot_config_set(port: String, baud: u32) -> String {
-    let result = set_config(serde_json::json!({
+    let result = persist_config(serde_json::json!({
         "hipot_port": port,
         "hipot_baud": baud.to_string(),
     }));
@@ -1554,6 +1775,14 @@ fn hipot_command(command: String) -> serde_json::Value {
 
 #[tauri::command]
 fn hipot_prepare(voltage: f64, current_max: f64, time: f64) -> serde_json::Value {
+    if TEST_RUNNING.load(Ordering::SeqCst) {
+        return serde_json::json!({ "ok": false, "error": "Hipot: hay una prueba en curso" });
+    }
+    // Un aborto anterior no debe impedir preparar el siguiente paso; un paro
+    // de emergencia sí.
+    if !runtime::reset_if_safe() {
+        return serde_json::json!({ "ok": false, "error": "Hipot: paro de emergencia activo" });
+    }
     let cfg = hipot::config_from(&get_config());
     match hipot::prepare_test(&cfg, voltage, current_max, time) {
         Ok(value) => serde_json::json!({ "ok": true, "detail": value }),
@@ -1563,14 +1792,28 @@ fn hipot_prepare(voltage: f64, current_max: f64, time: f64) -> serde_json::Value
 
 #[tauri::command]
 fn hipot_test(action: String) -> serde_json::Value {
+    let upper = action.trim().to_uppercase();
+    // RESET/STOP siempre se permiten: son la salida segura.
+    let is_stop = matches!(upper.as_str(), "STOP" | "ABORT" | "RESET");
+    if TEST_RUNNING.load(Ordering::SeqCst) && !is_stop {
+        return serde_json::json!({
+            "response": "", "parsed": {}, "error": "Hipot: hay una prueba en curso", "action": action
+        });
+    }
+    if matches!(upper.as_str(), "START" | "TEST") && runtime::is_estop() {
+        return serde_json::json!({
+            "response": "", "parsed": {}, "error": "Hipot: paro de emergencia activo", "action": action
+        });
+    }
     let cfg = hipot::config_from(&get_config());
     match hipot::test_action(&cfg, &action) {
         Ok(value) => value,
         Err(e) => {
             // Un Hipot nuevo sin archivo/prueba puede rechazar TD? con NAK.
-            // Si *IDN? responde, el puerto está bien y se reporta IDLE.
-            let upper = action.trim().to_uppercase();
-            if matches!(upper.as_str(), "STATUS" | "TD" | "MEASURE" | "RESULT") {
+            // Solo se usa *IDN? como conexión/IDLE si no hay prueba activa:
+            // un NAK durante una prueba nunca se oculta.
+            let running = TEST_RUNNING.load(Ordering::SeqCst);
+            if !running && matches!(upper.as_str(), "STATUS" | "TD" | "MEASURE" | "RESULT") {
                 if let Ok(probe) = hipot::test_action(&cfg, "PROBE") {
                     let mut value = probe;
                     if let Some(obj) = value.as_object_mut() {
@@ -1614,12 +1857,29 @@ async fn run_test_cycle(
     components: serde_json::Value,
 ) -> serde_json::Value {
     if runtime::is_requested() {
-        return cycle_error(execution_id, recipe_id, voltage, "Ciclo abortado antes de iniciar");
+        // Un aborto de un ciclo anterior no debe bloquear el siguiente. Con un
+        // E-stop todavía activo no se arranca.
+        if !runtime::reset_if_safe() {
+            return cycle_error(
+                execution_id,
+                recipe_id,
+                voltage,
+                "Paro de emergencia activo; ciclo rechazado",
+            );
+        }
     }
     let Some(guard) = TestRunningGuard::new() else {
         return cycle_error(execution_id, recipe_id, voltage, "Ya hay un ciclo en curso");
     };
-    runtime::clear();
+    // Limpia solo el aborto: el latch de paro lo controla el snapshot.
+    if !runtime::reset_if_safe() {
+        return cycle_error(
+            execution_id,
+            recipe_id,
+            voltage,
+            "Paro de emergencia activo; ciclo rechazado",
+        );
+    }
     match tauri::async_runtime::spawn_blocking(move || {
         let _running = guard;
         run_test_cycle_blocking(app, execution_id, recipe_id, voltage, components)
@@ -1712,11 +1972,14 @@ fn run_test_cycle_blocking(
     );
 
     let mut hipot_skipped = false;
+    let mut hipot_note = String::new();
     let hipot_configured = hipot_voltage > 0.0 && hipot_current > 0.0 && hipot_time > 0.0;
     if !hipot_configured {
+        // Sin parámetros no hay prueba Hipot. Se registra como omitido, nunca
+        // como PASS: la fila hipot_results queda con is_pass=false y el ciclo
+        // sigue a la prueba eléctrica.
         hipot_skipped = true;
-        hipot_pass = true;
-        errors.push("Hipot omitido: la receta no tiene voltaje/corriente/tiempo Hipot.".to_string());
+        hipot_note = "Hipot omitido: la receta no tiene voltaje/corriente/tiempo Hipot.".to_string();
     } else if config_flag("hipot_enabled") {
     match hipot::run_test(&hipot_cfg, hipot_voltage, hipot_current, hipot_time) {
         Ok(v) => {
@@ -1739,30 +2002,46 @@ fn run_test_cycle_blocking(
         hipot_pass = false;
     }
 
+    // Hipot omitido no es PASS. `hipot_pass` sigue siendo el resultado real
+    // de la prueba; `hipot_ok` decide si el ciclo puede continuar.
+    let mut hipot_ok = hipot_pass || hipot_skipped;
+    let hipot_record_pass = hipot_pass && !hipot_skipped;
     let hipot_duration = hipot_parsed
         .get("duration")
         .and_then(|v| v.as_f64())
         .unwrap_or_else(|| started.elapsed().as_secs_f64());
-    let _ = save_hipot_result(
-        execution_id,
-        serde_json::json!({
-            "pass": hipot_pass,
-            "voltage": hipot_parsed.get("voltage"),
-            "current": hipot_parsed.get("current"),
-            "resistance": hipot_parsed.get("resistance"),
-            "insulation": hipot_parsed.get("insulation"),
-            "duration": hipot_duration,
-        }),
-    );
+    // Hipot omitido no es PASS: no se inserta una fila hipot_results con un
+    // valor inventado. El estado queda en `hipot_skipped`, `hipot_note` y el
+    // log; el resultado final lo fija `set_final_status` más abajo.
+    if !hipot_skipped {
+        let _ = save_hipot_result(
+            execution_id,
+            serde_json::json!({
+                "pass": hipot_record_pass,
+                "voltage": hipot_parsed.get("voltage"),
+                "current": hipot_parsed.get("current"),
+                "resistance": hipot_parsed.get("resistance"),
+                "insulation": hipot_parsed.get("insulation"),
+                "duration": hipot_duration,
+            }),
+        );
+    }
 
     let parsed_text = hipot_parsed.to_string();
+    let hipot_label = if hipot_skipped {
+        "SKIP"
+    } else if hipot_pass {
+        "PASS"
+    } else {
+        "FAIL"
+    };
     let _ = db::repo::log_add(
-        if hipot_pass { "INFO" } else { "ERROR" },
+        if hipot_pass { "INFO" } else if hipot_skipped { "WARN" } else { "ERROR" },
         "HIPOT",
         "result",
         Some(&format!(
             "Hipot {} · V={} I={} R={}",
-            if hipot_pass { "PASS" } else { "FAIL" },
+            hipot_label,
             hipot_parsed.get("voltage").and_then(|v| v.as_f64()).unwrap_or(0.0),
             hipot_parsed.get("current").and_then(|v| v.as_f64()).unwrap_or(0.0),
             hipot_parsed.get("resistance").and_then(|v| v.as_f64()).unwrap_or(0.0),
@@ -1780,18 +2059,20 @@ fn run_test_cycle_blocking(
         serde_json::json!({
             "step": "HIPOT_RESULT",
             "label": "Resultado Hipot",
-            "status": if hipot_pass { "ok" } else { "fail" },
+            // Omitido se muestra como pendiente: no es PASS ni fallo.
+            "status": if hipot_skipped { "idle" } else if hipot_pass { "ok" } else { "fail" },
             "pass": hipot_pass,
-            "message": if hipot_pass { "" } else { "Hipot no aprobado" },
+            "skipped": hipot_skipped,
+            "message": if hipot_skipped { hipot_note.as_str() } else if hipot_pass { "" } else { "Hipot no aprobado" },
         }),
     );
 
-    if runtime::is_requested() && hipot_pass {
-        hipot_pass = false;
+    if (runtime::is_requested() || runtime::is_estop()) && hipot_ok {
+        hipot_ok = false;
         errors.push("Ciclo abortado por el operador o paro de emergencia".to_string());
     }
 
-    if !hipot_pass {
+    if !hipot_ok {
         let _ = app.emit(
             "logic-state",
             serde_json::json!({
@@ -1809,7 +2090,8 @@ fn run_test_cycle_blocking(
             "recipe_id": recipe_id,
             "voltage": voltage,
             "plc": false,
-            "hipot": false,
+            "hipot": hipot_pass,
+            "hipot_skipped": hipot_skipped,
             "final": "BAD",
             "values": {},
             "plc_results": {},
@@ -1864,8 +2146,12 @@ fn run_test_cycle_blocking(
                         addresses.extend(output_map::OutputMap::defaults().all_addresses());
                         addresses.sort();
                         addresses.dedup();
-                        for q in addresses {
-                            let _ = plc::write_bridge_output(&mut client, &q, false);
+                        let values: Vec<(&str, bool)> = addresses
+                            .iter()
+                            .map(|q| (q.as_str(), false))
+                            .collect();
+                        if let Err(e) = plc::write_bridge_outputs(&mut client, &values) {
+                            errors.push(format!("Apagado de salidas tras aborto: {}", e));
                         }
                         let _ = save_plc_result(execution_id, false, serde_json::json!([]));
                     }
@@ -1881,7 +2167,10 @@ fn run_test_cycle_blocking(
         let _ = save_plc_result(execution_id, false, serde_json::json!([]));
     }
 
-    let final_status = if plc_pass && hipot_pass { "GOOD" } else { "BAD" };
+    // Hipot omitido no bloquea el resultado eléctrico, pero tampoco se marca
+    // como PASS: `final` solo es GOOD con eléctrica PASS y Hipot PASS u
+    // omitido explícitamente (`hipot_skipped`).
+    let final_status = if plc_pass && hipot_ok { "GOOD" } else { "BAD" };
     let _ = db::repo::set_final_status(execution_id, final_status);
     let duration = started.elapsed().as_secs_f64();
     let _ = db::repo::set_total_duration(execution_id, duration);
@@ -1892,6 +2181,11 @@ fn run_test_cycle_blocking(
         final_status == "GOOD", None,
     );
 
+    let fin_message = if hipot_note.is_empty() {
+        errors.join(" | ")
+    } else {
+        format!("{} | {}", hipot_note, errors.join(" | "))
+    };
     let _ = app.emit(
         "logic-state",
         serde_json::json!({
@@ -1899,7 +2193,7 @@ fn run_test_cycle_blocking(
             "label": "Ciclo terminado",
             "status": if final_status == "GOOD" { "ok" } else { "fail" },
             "pass": final_status == "GOOD",
-            "message": errors.join(" | "),
+            "message": fin_message,
         }),
     );
 
@@ -1910,6 +2204,7 @@ fn run_test_cycle_blocking(
         "plc": plc_pass,
         "hipot": hipot_pass,
         "hipot_skipped": hipot_skipped,
+        "hipot_note": hipot_note,
         "final": final_status,
         "values": plc_component_values,
         "plc_results": plc_values,
@@ -1944,18 +2239,25 @@ fn template_update(tid: i64, name: String, width_mm: i64, height_mm: i64, canvas
 }
 
 #[tauri::command]
-fn template_delete(tid: i64) -> Result<String, String> {
+fn template_delete(tid: i64, user: Option<String>) -> Result<String, String> {
+    require_admin_optional(user.as_deref())?;
     db::repo::template_delete(tid)?;
     Ok("deleted".to_string())
 }
 
 #[tauri::command]
-fn config_export() -> Result<String, String> {
+fn config_export(user: Option<String>) -> Result<String, String> {
+    require_admin_optional(user.as_deref())?;
     config_io::export()
 }
 
 #[tauri::command]
-fn config_import(data: String, mode: String) -> Result<serde_json::Value, String> {
+fn config_import(
+    data: String,
+    mode: String,
+    user: Option<String>,
+) -> Result<serde_json::Value, String> {
+    require_admin_optional(user.as_deref())?;
     config_io::import(&data, &mode)
 }
 
@@ -2017,6 +2319,45 @@ fn local_db_scan_servers() -> serde_json::Value {
     })
 }
 
+fn redact_local_db_config(value: &mut serde_json::Value) {
+    if let Some(obj) = value.as_object_mut() {
+        if obj.contains_key("password") {
+            obj.insert("password".to_string(), serde_json::json!(""));
+        }
+    }
+}
+
+fn existing_local_db_password() -> String {
+    let path = db::paths::db_config_path();
+    std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|value| {
+            value
+                .get("password")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_default()
+}
+
+/// Si la UI envía `password` vacío conserva la contraseña guardada.
+fn merge_local_db_password(config: &mut serde_json::Value) {
+    let empty = config
+        .get("password")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().is_empty())
+        .unwrap_or(true);
+    if empty {
+        let existing = existing_local_db_password();
+        if !existing.is_empty() {
+            if let Some(obj) = config.as_object_mut() {
+                obj.insert("password".to_string(), serde_json::json!(existing));
+            }
+        }
+    }
+}
+
 #[tauri::command]
 fn local_db_config_get() -> serde_json::Value {
     let path = db::paths::db_config_path();
@@ -2025,6 +2366,7 @@ fn local_db_config_get() -> serde_json::Value {
             if let Some(obj) = value.as_object_mut() {
                 obj.insert("use_sqlite".to_string(), serde_json::json!("0"));
             }
+            redact_local_db_config(&mut value);
             return value;
         }
     }
@@ -2032,20 +2374,25 @@ fn local_db_config_get() -> serde_json::Value {
         "use_sqlite": "0",
         "server": db::odbc_local::DEFAULT_DB_SERVER,
         "name": db::odbc_local::DEFAULT_DB_NAME,
-        "user": db::odbc_local::DEFAULT_DB_USER,
-        "password": db::odbc_local::DEFAULT_DB_PASSWORD,
-        "auth_defaults_version": "2",
+        "user": "",
+        "password": "",
+        "auth_defaults_version": "3",
     })
 }
 
 #[tauri::command]
-fn local_db_config_set(config: serde_json::Value) -> Result<String, String> {
+fn local_db_config_set(
+    config: serde_json::Value,
+    user: Option<String>,
+) -> Result<String, String> {
+    require_admin_optional(user.as_deref())?;
     let path = db::paths::db_config_path();
     let mut config = config;
+    merge_local_db_password(&mut config);
     if let Some(obj) = config.as_object_mut() {
         obj.insert(
             "auth_defaults_version".to_string(),
-            serde_json::json!("2"),
+            serde_json::json!("3"),
         );
     }
     let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
@@ -2074,12 +2421,21 @@ fn local_db_test_config(config: serde_json::Value) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn local_db_setup(config: serde_json::Value, create_database: bool) -> Result<String, String> {
+fn local_db_setup(
+    config: serde_json::Value,
+    create_database: bool,
+    user: Option<String>,
+) -> Result<String, String> {
+    // Bootstrap permitido si la BD aún no está lista; si ya funciona, exige admin.
+    if db::is_ready() {
+        require_admin_optional(user.as_deref())?;
+    }
     let mut config = config;
+    merge_local_db_password(&mut config);
     if let Some(obj) = config.as_object_mut() {
         obj.insert(
             "auth_defaults_version".to_string(),
-            serde_json::json!("2"),
+            serde_json::json!("3"),
         );
     }
     if create_database {
@@ -2093,13 +2449,15 @@ fn local_db_setup(config: serde_json::Value, create_database: bool) -> Result<St
 }
 
 #[tauri::command]
-fn local_db_ensure_tables() -> Result<serde_json::Value, String> {
+fn local_db_ensure_tables(user: Option<String>) -> Result<serde_json::Value, String> {
+    require_admin_optional(user.as_deref())?;
     let created = db::odbc_local::ensure_schema()?;
     Ok(serde_json::json!({ "status": "ok", "created": created }))
 }
 
 #[tauri::command]
-fn local_db_migrate() -> Result<serde_json::Value, String> {
+fn local_db_migrate(user: Option<String>) -> Result<serde_json::Value, String> {
+    require_admin_optional(user.as_deref())?;
     db::odbc_local::migrate_from_sqlite()
 }
 
@@ -2122,6 +2480,7 @@ fn audit_table_names() -> serde_json::Value {
 #[tauri::command]
 fn audit_tables_status(conn_str: String) -> serde_json::Value {
     use odbc_api::Environment;
+    let conn_str = inject_saved_sql_password(&conn_str);
     let env = match Environment::new() {
         Ok(e) => e,
         Err(e) => {
@@ -2146,8 +2505,12 @@ fn audit_tables_status(conn_str: String) -> serde_json::Value {
 }
 
 #[tauri::command]
-fn audit_ensure_tables(conn_str: String) -> Result<serde_json::Value, String> {
-    let result = ensure_remote_tables(conn_str);
+fn audit_ensure_tables(
+    conn_str: String,
+    user: Option<String>,
+) -> Result<serde_json::Value, String> {
+    require_admin_optional(user.as_deref())?;
+    let result = ensure_remote_tables_impl(&conn_str);
     if result.starts_with("OK") {
         Ok(serde_json::json!({ "exists": true, "detail": result }))
     } else {
@@ -2172,7 +2535,11 @@ fn get_recipe_by_model(model: String) -> serde_json::Value {
 }
 
 #[tauri::command]
-fn create_recipe(name: String, model: String, type_: String, product: Option<String>, voltage_levels: String, components: serde_json::Value, totals: serde_json::Value, modified_by: Option<String>, hipot_voltage: Option<f64>, hipot_current_max: Option<f64>, hipot_time: Option<f64>) -> i64 {
+fn create_recipe(name: String, model: String, type_: String, product: Option<String>, voltage_levels: String, components: serde_json::Value, totals: serde_json::Value, modified_by: Option<String>, hipot_voltage: Option<f64>, hipot_current_max: Option<f64>, hipot_time: Option<f64>, user: Option<String>) -> i64 {
+    if let Err(e) = require_admin_optional(user.as_deref()) {
+        eprintln!("[create_recipe] {}", e);
+        return -1;
+    }
     match db::repo::recipe_create(
         &name, &model, &type_, product.as_deref(), &voltage_levels,
         &components, &totals, modified_by.as_deref(),
@@ -2184,7 +2551,10 @@ fn create_recipe(name: String, model: String, type_: String, product: Option<Str
 }
 
 #[tauri::command]
-fn recipes_restore_defaults() -> serde_json::Value {
+fn recipes_restore_defaults(user: Option<String>) -> serde_json::Value {
+    if let Err(e) = require_admin_optional(user.as_deref()) {
+        return serde_json::json!({ "ok": false, "error": e });
+    }
     match db::defaults::restore_default_recipes() {
         Ok(v) => serde_json::json!({
             "ok": true,
@@ -2196,7 +2566,10 @@ fn recipes_restore_defaults() -> serde_json::Value {
 }
 
 #[tauri::command]
-fn delete_recipe(id: i64) -> String {
+fn delete_recipe(id: i64, user: Option<String>) -> String {
+    if let Err(e) = require_admin_optional(user.as_deref()) {
+        return format!("error: {}", e);
+    }
     match db::repo::recipe_delete(id) {
         Ok(_) => "deleted".to_string(),
         Err(e) => format!("error: {}", e),
@@ -2223,7 +2596,11 @@ fn list_users() -> serde_json::Value {
 }
 
 #[tauri::command]
-fn add_user(username: String, password: String, role: String) -> i64 {
+fn add_user(username: String, password: String, role: String, user: Option<String>) -> i64 {
+    if let Err(e) = require_admin_optional(user.as_deref()) {
+        eprintln!("[add_user] {}", e);
+        return -1;
+    }
     match db::repo::user_add(&username, &password, &role) {
         Ok(id) => id,
         Err(e) => { eprintln!("[add_user] {}", e); -1 }
@@ -2231,7 +2608,10 @@ fn add_user(username: String, password: String, role: String) -> i64 {
 }
 
 #[tauri::command]
-fn delete_user(id: i64) -> String {
+fn delete_user(id: i64, user: Option<String>) -> String {
+    if let Err(e) = require_admin_optional(user.as_deref()) {
+        return format!("error: {}", e);
+    }
     match db::repo::user_delete(id) {
         Ok(_) => "deleted".to_string(),
         Err(e) => format!("error: {}", e),
@@ -2240,7 +2620,16 @@ fn delete_user(id: i64) -> String {
 
 #[tauri::command]
 fn auth_login(username: String) -> Result<serde_json::Value, String> {
-    db::repo::auth_login(&username)
+    let result = db::repo::auth_login(&username)?;
+    if result
+        .get("role")
+        .and_then(|v| v.as_str())
+        .map(|r| r.eq_ignore_ascii_case("admin"))
+        .unwrap_or(false)
+    {
+        set_admin_session(&username);
+    }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -2249,7 +2638,8 @@ fn user_get(uid: i64) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn user_update(uid: i64, username: Option<String>, role: Option<String>, is_active: Option<bool>) -> Result<String, String> {
+fn user_update(uid: i64, username: Option<String>, role: Option<String>, is_active: Option<bool>, user: Option<String>) -> Result<String, String> {
+    require_admin_optional(user.as_deref())?;
     db::repo::user_update(uid, username.as_deref(), role.as_deref(), is_active)?;
     Ok("updated".to_string())
 }
@@ -2261,7 +2651,10 @@ fn outbox_list() -> serde_json::Value {
 }
 
 #[tauri::command]
-fn db_backup() -> String {
+fn db_backup(user: Option<String>) -> String {
+    if let Err(e) = require_admin_optional(user.as_deref()) {
+        return format!("error: {}", e);
+    }
     let cfg = db::odbc_local::config();
     if cfg.use_sqlite {
         return "error: la BD local está en SQLite".to_string();
@@ -2317,7 +2710,10 @@ fn list_executions(limit: i64) -> serde_json::Value {
 }
 
 #[tauri::command]
-fn update_recipe(id: i64, name: String, model: String, type_: String, product: Option<String>, voltage_levels: String, components: serde_json::Value, totals: serde_json::Value, modified_by: Option<String>, hipot_voltage: Option<f64>, hipot_current_max: Option<f64>, hipot_time: Option<f64>) -> String {
+fn update_recipe(id: i64, name: String, model: String, type_: String, product: Option<String>, voltage_levels: String, components: serde_json::Value, totals: serde_json::Value, modified_by: Option<String>, hipot_voltage: Option<f64>, hipot_current_max: Option<f64>, hipot_time: Option<f64>, user: Option<String>) -> String {
+    if let Err(e) = require_admin_optional(user.as_deref()) {
+        return format!("error: {}", e);
+    }
     match db::repo::recipe_update(
         id, &name, &model, &type_, product.as_deref(), &voltage_levels,
         &components, &totals, modified_by.as_deref(),
@@ -2328,9 +2724,9 @@ fn update_recipe(id: i64, name: String, model: String, type_: String, product: O
     }
 }
 
-#[tauri::command]
-fn ensure_remote_tables(conn_str: String) -> String {
+fn ensure_remote_tables_impl(conn_str: &str) -> String {
     use odbc_api::Environment;
+    let conn_str = inject_saved_sql_password(conn_str);
     let result = (|| -> Result<String, String> {
         let env = Environment::new().map_err(|e| format!("Error creando entorno ODBC: {}", e))?;
         let conn = env.connect_with_connection_string(&conn_str, odbc_api::ConnectionOptions::default())
@@ -2351,7 +2747,19 @@ fn ensure_remote_tables(conn_str: String) -> String {
 }
 
 #[tauri::command]
-fn sync_pending(remote_conn_str: String) -> String {
+fn ensure_remote_tables(conn_str: String, user: Option<String>) -> String {
+    if let Err(e) = require_admin_optional(user.as_deref()) {
+        return format!("error: {}", e);
+    }
+    ensure_remote_tables_impl(&conn_str)
+}
+
+#[tauri::command]
+fn sync_pending(remote_conn_str: String, user: Option<String>) -> String {
+    if let Err(e) = require_admin_optional(user.as_deref()) {
+        return format!("error: {}", e);
+    }
+    let remote_conn_str = inject_saved_sql_password(&remote_conn_str);
     match db::repo::sync_pending(&remote_conn_str) {
         Ok(report) => format!("OK: {}", report),
         Err(e) => format!("error: {}", e),
@@ -2549,7 +2957,11 @@ fn reprint_zebra(eid: i64, printer_ip: String, printer_port: u16, printer_name: 
 }
 
 #[tauri::command]
-fn duplicate_recipe(id: i64, new_model: String) -> i64 {
+fn duplicate_recipe(id: i64, new_model: String, user: Option<String>) -> i64 {
+    if let Err(e) = require_admin_optional(user.as_deref()) {
+        eprintln!("[duplicate_recipe] {}", e);
+        return -1;
+    }
     match db::repo::recipe_duplicate(id, &new_model) {
         Ok(id) => id,
         Err(e) => { eprintln!("[duplicate_recipe] {}", e); -1 }
@@ -2686,7 +3098,7 @@ fn main() {
             // Auto-sync loop: intervalo configurable (sync_interval_minutes)
             std::thread::spawn(move || {
                 loop {
-                    let cfg = get_config();
+                    let cfg = get_config_raw();
                     let minutes = cfg
                         .get("sync_interval_minutes")
                         .and_then(|v| v.as_str())
@@ -2705,7 +3117,7 @@ fn main() {
                         } else {
                             format!("Driver={{{}}};Server={};Database={};Uid={};Pwd={};", driver, server, db_name, user, pwd)
                         };
-                        let _ = sync_pending(conn_str);
+                        let _ = db::repo::sync_pending(&conn_str);
                     }
                 }
             });

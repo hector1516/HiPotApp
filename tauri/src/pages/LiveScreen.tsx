@@ -88,12 +88,14 @@ export function LiveScreen({
   phase = 'IDLE',
   limits = {},
   values: lastValues = {},
+  components = [],
 }: {
   onBack: () => void;
   hardwareReady?: boolean;
   phase?: string;
   limits?: Record<string, { min: number; max: number }>;
   values?: Record<string, number>;
+  components?: { name: string; enabled?: boolean }[];
 }) {
   const devices = useDevices();
   const io = devices.data.plc as IoData | null;
@@ -165,6 +167,10 @@ export function LiveScreen({
     || ['voltage', 'current', 'duration'].some(key => typeof hipotLive[key] === 'number')
   );
   const componentDataReady = resultDataReady || Object.keys(pcValues).length > 0 || Object.keys(lastValues).length > 0;
+  const componentList = (components.length ? components : COMPONENTS.map(name => ({ name, enabled: true })))
+    .filter(c => c.enabled !== false);
+  const electricalErrorText = () =>
+    Object.keys(results).length === 0 ? '—' : results.error ? 'SÍ' : 'NO';
 
   const analogReady = (key: string) =>
     plcOk && plcDataReady && analogCalibrated[key] === true && typeof analog[key] === 'number';
@@ -218,7 +224,7 @@ export function LiveScreen({
       zoomDetails = [
         { label: 'Origen', value: 'Motor de secuencia PC' },
         { label: 'Medición', value: phase === 'PLC_RUNNING' ? 'Midiendo' : 'En espera' },
-        { label: 'Error eléctrico', value: resultDataReady ? (results.error ? 'Sí' : 'NO') : '—' },
+        { label: 'Error eléctrico', value: electricalErrorText() },
         { label: 'Valor', value: zoomUnknown ? 'Sin lectura' : `${fmtValue(zoomValue)} A` },
       ];
       zoomRelated = COMPONENTS.map(name => ({
@@ -230,8 +236,8 @@ export function LiveScreen({
     } else {
       zoomDetails = [
         { label: 'Conexión', value: hipotOk ? 'Conectado' : 'Sin conexión' },
-        { label: 'Puerto', value: hipot.status?.port ?? '—' },
-        { label: 'Baudios', value: String(hipot.status?.baud ?? '—') },
+        { label: 'Puerto', value: hipot.port ?? '—' },
+        { label: 'Baudios', value: String(hipot.baud ?? '—') },
         { label: 'Estado', value: hipotLive.status || (phase === 'HIPOT_RUNNING' ? 'En prueba' : '—') },
         ...(hipotLive.raw ? [{ label: 'Respuesta', value: String(hipotLive.raw) }] : []),
       ];
@@ -267,6 +273,11 @@ export function LiveScreen({
 
   return (
     <div className="live-page">
+      <div className="page-back-row">
+        <button type="button" className="btn ghost page-back" onClick={onBack}>
+          <span aria-hidden="true">←</span> Volver
+        </button>
+      </div>
       <div className="live-page-head">
         <div>
           <div className="rail-eyebrow">Monitoreo general</div>
@@ -280,6 +291,7 @@ export function LiveScreen({
           <span className="live-updated">{last || '—'}</span>
           <div className="live-view-switch" role="group" aria-label="Vista de Live">
             <button
+              type="button"
               className={`btn sm ${viewMode === 'instruments' ? 'primary' : ''}`}
               aria-pressed={viewMode === 'instruments'}
               onClick={() => setViewMode('instruments')}
@@ -287,6 +299,7 @@ export function LiveScreen({
               Instrumentos
             </button>
             <button
+              type="button"
               className={`btn sm ${viewMode === 'readings' ? 'primary' : ''}`}
               aria-pressed={viewMode === 'readings'}
               onClick={() => setViewMode('readings')}
@@ -294,7 +307,6 @@ export function LiveScreen({
               Lecturas
             </button>
           </div>
-          <button className="btn" onClick={onBack}>Volver</button>
         </div>
       </div>
 
@@ -302,9 +314,9 @@ export function LiveScreen({
         <div className="live-instruments">
           <div style={{ gridColumn: '1 / -1' }}>
             <DeviceCards
-              values={Object.fromEntries(COMPONENTS.map(name => [name, componentValue(name)]))}
+              values={Object.fromEntries(componentList.map(c => [c.name, componentValue(c.name)]))}
               limits={limits}
-              components={COMPONENTS.map(name => ({ name, enabled: true }))}
+              components={componentList}
               plcConnected={plcOk}
               phase={phase}
             />
@@ -320,7 +332,7 @@ export function LiveScreen({
             </div>
             <HipotStatus data={panelHipot} onOpenDetail={() => setViewMode('readings')} />
             <div className="instrument-card-foot">
-              <span>{panelHipot.port ?? '—'} · {panelHipot.baud} 8N1</span>
+              <span>{panelHipot.port ?? '—'} · {panelHipot.baud ?? '—'} 8N1</span>
               <span>{panelHipot.data_source === 'serial' ? 'TD? en vivo' : 'Sin lectura'}</span>
             </div>
           </section>
@@ -440,7 +452,7 @@ export function LiveScreen({
           </div>
           <div className="live-divider" />
           <div className="live-inline-status">
-            <span><b>Error eléctrico:</b> {resultDataReady ? (results.error ? 'SÍ' : 'NO') : '—'}</span>
+            <span><b>Error eléctrico:</b> {electricalErrorText()}</span>
             <span><b>Q activas:</b> {activeOutputs.length}</span>
           </div>
         </section>
@@ -461,8 +473,8 @@ export function LiveScreen({
               {!hipotDataReady ? 'SIN LECTURA' : (hipotLive.status || (phase === 'HIPOT_RUNNING' ? 'EN PRUEBA' : '—'))}
             </div>
             <div className="live-hipot-summary-meta">
-              <span>Puerto <b>{hipot.status?.port ?? '—'}</b></span>
-              <span>Baudios <b>{hipot.status?.baud ?? '—'}</b></span>
+              <span>Puerto <b>{hipot.port ?? '—'}</b></span>
+              <span>Baudios <b>{hipot.baud ?? '—'}</b></span>
               <span>Duración <b>{fmtValue(hipotLive.duration)} s</b></span>
             </div>
             {hipotLive.raw && <div className="live-raw mono">{hipotLive.raw}</div>}

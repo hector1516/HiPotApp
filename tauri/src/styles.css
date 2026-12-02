@@ -2128,3 +2128,32 @@ body.gauge-zoom-open { overflow: hidden; }
   width: 100%;
   height: auto;
 }
+
+/* Estandar de navegacion y controles */
+.page-head-wrap { min-width: 0; }
+.page-back-row { margin-bottom: 8px; }
+.page-back { min-height: 44px; }
+.admin-back {
+  width: 100%;
+  min-height: 44px;
+  justify-content: flex-start;
+  background: rgba(255, 255, 255, .06);
+  border-color: rgba(255, 255, 255, .12);
+  color: var(--on-rail);
+}
+.admin-back:hover { background: rgba(255, 255, 255, .12); }
+.app-topbar .btn { min-height: 44px; }
+.app-topbar .app-clock,
+.app-topbar .rail-status { white-space: nowrap; }
+.estop-banner .btn.sm { min-height: 44px; }
+.live-view-switch .btn { min-height: 44px; }
+.rail-actions {
+  position: sticky;
+  bottom: 0;
+  padding-top: 8px;
+  background: linear-gradient(180deg, transparent, var(--rail) 18%);
+}
+@media (max-width: 1400px) {
+  .app-topbar { gap: 6px; padding: 0 10px; }
+  .app-topbar .btn { padding: 0 8px; }
+}

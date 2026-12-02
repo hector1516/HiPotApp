@@ -442,6 +442,10 @@ pub fn users_list() -> Value {
 }
 
 pub fn user_add(username: &str, password: &str, role: &str) -> Result<i64, String> {
+    let role = role.trim().to_ascii_lowercase();
+    if role != "admin" && role != "operator" {
+        return Err("Rol inválido: solo se permite admin u operator".to_string());
+    }
     let now = sql_text(&chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string());
     with_connection(|conn| {
         insert_id(
@@ -451,7 +455,7 @@ pub fn user_add(username: &str, password: &str, role: &str) -> Result<i64, Strin
                  VALUES ({}, {}, {}, 1, {})",
                 sql_text(&username.trim().to_uppercase()),
                 sql_text(password),
-                sql_text(role),
+                sql_text(&role),
                 now
             ),
         )
@@ -601,10 +605,11 @@ pub fn user_update(
             .map(|s| s.trim().to_uppercase())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| cur_username.clone());
-        let new_role = role
-            .filter(|r| *r == "admin" || *r == "operator")
-            .unwrap_or(&cur_role)
-            .to_string();
+        let new_role = match role {
+            Some(r) if r == "admin" || r == "operator" => r.to_string(),
+            Some(_) => return Err("Rol inválido: solo se permite admin u operator".to_string()),
+            None => cur_role.clone(),
+        };
         let new_active = is_active.unwrap_or(cur_active);
 
         if new_username != cur_username {
@@ -1823,21 +1828,21 @@ pub fn label_data(eid: i64) -> Value {
 
 // ---------------------------------------------------------------- sync local -> remoto
 
+// `users`, `configurations` y `label_templates` no se sincronizan: no tienen
+// una estrategia de conflicto segura (credenciales, secretos y plantillas
+// locales se pisarían entre estaciones). Sincronizar solo datos operativos.
 const SYNC_TABLES: &[(&str, bool)] = &[
     ("recipes", false),
     ("recipe_components", false),
     ("recipe_totals", false),
     ("operators", false),
     ("batches", false),
-    ("users", false),
-    ("label_templates", false),
     ("executions", true),
     ("plc_readings", false),
     ("hipot_results", false),
     ("barcode_logs", false),
     ("label_prints", false),
     ("plc_tags", false),
-    ("configurations", false),
 ];
 
 pub fn sync_pending(remote_conn_str: &str) -> Result<Value, String> {
@@ -1889,6 +1894,13 @@ fn sync_table(
     if rows.is_empty() {
         return Ok(0);
     }
+    // Solo marcar como sincronizadas las filas incluidas en este SELECT. Las
+    // que se inserten mientras corre el sync quedan pendientes para la próxima.
+    let max_synced_id = rows
+        .iter()
+        .filter_map(|row| row.get("id").and_then(|v| v.as_i64()))
+        .max()
+        .unwrap_or(0);
 
     execute(remote, &format!("SET IDENTITY_INSERT [{}] ON", table))?;
     let mut count = 0i64;
@@ -1941,8 +1953,8 @@ fn sync_table(
             local,
             &format!(
                 "UPDATE [{}] SET synced_to_remote = 1, synced_at = {} \
-                 WHERE synced_to_remote = 0 OR synced_to_remote IS NULL",
-                table, now
+                 WHERE id <= {} AND (synced_to_remote = 0 OR synced_to_remote IS NULL)",
+                table, now, max_synced_id
             ),
         )?;
     }

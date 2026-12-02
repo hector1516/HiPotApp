@@ -20,12 +20,8 @@ export function UpdateNotification() {
         </div>
         {!downloading && (
           <>
-            <button onClick={downloadAndInstall}
-              style={{ background: '#4caf50', color: '#fff', border: 'none', borderRadius: 6,
-                       padding: '10px 20px', minWidth: 120, fontWeight: 800 }}>Actualizar</button>
-            <button onClick={() => setGone(true)}
-              style={{ background: 'transparent', color: '#fff', border: '1px solid #fff',
-                       borderRadius: 6, padding: '10px 16px' }}>Después</button>
+            <button type="button" className="btn ok" onClick={downloadAndInstall}>Actualizar</button>
+            <button type="button" className="btn ghost" onClick={() => setGone(true)}>Ahora no</button>
           </>
         )}
       </motion.div>

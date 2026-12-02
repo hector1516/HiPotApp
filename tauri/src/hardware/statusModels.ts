@@ -52,7 +52,7 @@ export function mapPlcStatus(
   if (connected) {
     for (const [name, value] of Object.entries(rawOutputs)) {
       const q = name.toLowerCase();
-      if (/^q[01]\.[0-7]$/.test(q) && typeof value === 'boolean') {
+      if (/^q[0-2]\.[0-7]$/.test(q) && typeof value === 'boolean') {
         outputs[q as OutputQ] = value;
       }
     }
@@ -149,7 +149,7 @@ export function mapHipotStatus(
   return {
     connection: connected ? 'online' : 'offline',
     port: text(hipot.port),
-    baud: finite(hipot.baud) ?? 38400,
+    baud: finite(hipot.baud),
     latency_ms: null,
     model: '3865',
     serial: text(hipot.serial),

@@ -58,18 +58,27 @@ pub fn export() -> Result<String, String> {
             }
         }
         out["recipes"] = Value::Array(recipes);
-        out["configurations"] = Value::Array(query_json(
+        // No exportar secretos ni marcadores internos de migración.
+        let mut configurations = query_json(
             conn,
             "SELECT id, config_key, config_value, updated_at FROM configurations ORDER BY id",
-        )?);
+        )?;
+        configurations.retain(|row| {
+            row.get("config_key")
+                .and_then(|v| v.as_str())
+                .map(|key| !is_sensitive_key(key) && !is_migration_key(key))
+                .unwrap_or(false)
+        });
+        out["configurations"] = Value::Array(configurations);
         out["label_templates"] = Value::Array(query_json(
             conn,
             "SELECT id, name, width_mm, height_mm, canvas_data, is_default, \
              created_at, updated_at FROM label_templates ORDER BY id",
         )?);
+        // Metadatos de usuarios, nunca el hash ni credenciales completas.
         out["users"] = Value::Array(query_json(
             conn,
-            "SELECT id, username, password_hash, role, is_active, created_at \
+            "SELECT id, username, role, is_active, created_at \
              FROM users ORDER BY id",
         )?);
         out["plc_tags"] = Value::Array(query_json(
@@ -103,10 +112,11 @@ pub fn import(data: &str, mode: &str) -> Result<Value, String> {
     }
     let mode = match mode {
         "add" | "merge" | "overwrite" => mode,
-        _ => "overwrite",
+        _ => "merge",
     };
 
     let mut conflicts = Vec::new();
+    let mut skipped = 0i64;
     if let Some(recipes) = config.get("recipes").and_then(|v| v.as_array()) {
         let _ = with_connection(|conn| {
             for recipe in recipes {
@@ -249,10 +259,23 @@ pub fn import(data: &str, mode: &str) -> Result<Value, String> {
                 if key.is_empty() {
                     continue;
                 }
+                // Nunca importar secretos ni marcadores de migración.
+                if is_sensitive_key(key) || is_migration_key(key) {
+                    skipped += 1;
+                    continue;
+                }
                 let value = c.get("config_value").and_then(|v| v.as_str()).unwrap_or("");
-                execute(
-                    conn,
-                    &format!(
+                let sql = if mode == "add" {
+                    format!(
+                        "IF NOT EXISTS (SELECT 1 FROM configurations WHERE config_key = {k}) \
+                         INSERT INTO configurations (config_key, config_value, updated_at) \
+                         VALUES ({k}, {v}, {now})",
+                        k = sql_text(key),
+                        v = sql_text(value),
+                        now = now
+                    )
+                } else {
+                    format!(
                         "IF EXISTS (SELECT 1 FROM configurations WHERE config_key = {k}) \
                          UPDATE configurations SET config_value = {v}, updated_at = {now} WHERE config_key = {k} \
                          ELSE INSERT INTO configurations (config_key, config_value, updated_at) \
@@ -260,55 +283,70 @@ pub fn import(data: &str, mode: &str) -> Result<Value, String> {
                         k = sql_text(key),
                         v = sql_text(value),
                         now = now
-                    ),
-                )?;
+                    )
+                };
+                execute(conn, &sql)?;
             }
         }
 
         if let Some(templates) = config.get("label_templates").and_then(|v| v.as_array()) {
             for t in templates {
+                let name = t.get("name").and_then(|v| v.as_str()).unwrap_or("importada");
+                let existing = query_one(
+                    conn,
+                    &format!(
+                        "SELECT id FROM label_templates WHERE name = {}",
+                        sql_text(name)
+                    ),
+                )?;
+                if existing.is_some() && mode == "add" {
+                    skipped += 1;
+                    continue;
+                }
                 let is_default = t.get("is_default").and_then(|v| v.as_bool()).unwrap_or(false);
                 if is_default {
                     execute(conn, "UPDATE label_templates SET is_default = 0")?;
                 }
-                execute(
-                    conn,
-                    &format!(
-                        "INSERT INTO label_templates \
-                         (name, width_mm, height_mm, canvas_data, is_default, created_at, updated_at) \
-                         VALUES ({}, {}, {}, {}, {}, {}, {})",
-                        sql_text(t.get("name").and_then(|v| v.as_str()).unwrap_or("importada")),
-                        t.get("width_mm").and_then(|v| v.as_i64()).unwrap_or(100),
-                        t.get("height_mm").and_then(|v| v.as_i64()).unwrap_or(60),
-                        sql_opt(t.get("canvas_data").and_then(|v| v.as_str())),
-                        sql_bool(is_default),
-                        now,
-                        now
-                    ),
-                )?;
+                if let Some(row) = existing {
+                    let id = row.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                    execute(
+                        conn,
+                        &format!(
+                            "UPDATE label_templates SET width_mm = {}, height_mm = {}, \
+                             canvas_data = {}, is_default = {}, updated_at = {} WHERE id = {}",
+                            t.get("width_mm").and_then(|v| v.as_i64()).unwrap_or(100),
+                            t.get("height_mm").and_then(|v| v.as_i64()).unwrap_or(60),
+                            sql_opt(t.get("canvas_data").and_then(|v| v.as_str())),
+                            sql_bool(is_default),
+                            now,
+                            id
+                        ),
+                    )?;
+                } else {
+                    execute(
+                        conn,
+                        &format!(
+                            "INSERT INTO label_templates \
+                             (name, width_mm, height_mm, canvas_data, is_default, created_at, updated_at) \
+                             VALUES ({}, {}, {}, {}, {}, {}, {})",
+                            sql_text(name),
+                            t.get("width_mm").and_then(|v| v.as_i64()).unwrap_or(100),
+                            t.get("height_mm").and_then(|v| v.as_i64()).unwrap_or(60),
+                            sql_opt(t.get("canvas_data").and_then(|v| v.as_str())),
+                            sql_bool(is_default),
+                            now,
+                            now
+                        ),
+                    )?;
+                }
             }
         }
 
+        // No importar usuarios desde un JSON externo: un archivo manipulado
+        // podría crear admins o hashes arbitrarios. Los usuarios se gestionan
+        // solo en Admin → Usuarios.
         if let Some(users) = config.get("users").and_then(|v| v.as_array()) {
-            for u in users {
-                let username = u.get("username").and_then(|v| v.as_str()).unwrap_or("");
-                if username.is_empty() {
-                    continue;
-                }
-                execute(
-                    conn,
-                    &format!(
-                        "IF NOT EXISTS (SELECT 1 FROM users WHERE username = {u}) \
-                         INSERT INTO users (username, password_hash, role, is_active, created_at) \
-                         VALUES ({u}, {p}, {r}, {a}, {now})",
-                        u = sql_text(username),
-                        p = sql_text(u.get("password_hash").and_then(|v| v.as_str()).unwrap_or("")),
-                        r = sql_text(u.get("role").and_then(|v| v.as_str()).unwrap_or("operator")),
-                        a = sql_bool(u.get("is_active").and_then(|v| v.as_bool()).unwrap_or(true)),
-                        now = now
-                    ),
-                )?;
-            }
+            skipped += users.len() as i64;
         }
 
         if let Some(tags) = config.get("plc_tags").and_then(|v| v.as_array()) {
@@ -356,8 +394,26 @@ pub fn import(data: &str, mode: &str) -> Result<Value, String> {
     Ok(json!({
         "status": "success",
         "imported": imported,
+        "skipped": skipped,
         "conflicts": conflicts,
     }))
+}
+
+fn is_migration_key(key: &str) -> bool {
+    key.trim().to_ascii_lowercase().starts_with("migration_")
+}
+
+fn is_sensitive_key(key: &str) -> bool {
+    matches!(
+        key.trim().to_ascii_lowercase().as_str(),
+        "sql_password"
+            | "db_local_password"
+            | "password"
+            | "password_hash"
+            | "api_key"
+            | "secret"
+            | "token"
+    )
 }
 
 fn summary_of(config: &Value) -> Value {

@@ -188,7 +188,7 @@
   <!-- ============================================================
        1. CABECERA
        ============================================================ -->
-  <g id="status-header">
+  <g id="plc-status-header">
     <rect x="24" y="34" width="6" height="70" rx="3" fill="#b7790f"/>
     <g id="label-model">
       <text x="46" y="70" font-size="50" font-weight="600" fill="#1e2a3a" data-field="model">SIMATIC S7-1200</text>
@@ -201,7 +201,7 @@
       <rect x="780" y="24" width="396" height="84" rx="42" fill="#ffffff" stroke="#d3dde6" stroke-width="2"/>
       <circle cx="832" cy="66" r="20" fill="var(--conn-dot)" opacity=".14"/>
       <circle cx="832" cy="66" r="12" fill="var(--conn-dot)"/>
-      <text id="chip-connection-text" data-field="connection-text" x="862" y="80"
+      <text id="plc-chip-connection-text" data-field="connection-text" x="862" y="80"
             font-size="40" font-weight="600" fill="#1e2a3a" style="letter-spacing:.015em">SIN DATO</text>
     </g>
   </g>
@@ -422,7 +422,7 @@
   <!-- ============================================================
        4. CHIPS
        ============================================================ -->
-  <g id="chips">
+  <g id="plc-chips">
     <g id="status-chip-run">
       <rect x="24" y="1044" width="560" height="104" rx="14" fill="#ffffff" stroke="#d5dee7" stroke-width="2"/>
       <rect x="24" y="1056" width="5" height="80" rx="2.5" fill="var(--chip-run)"/>
@@ -459,9 +459,9 @@
   <!-- ============================================================
        5. PIE
        ============================================================ -->
-  <g id="status-footer">
+  <g id="plc-status-footer">
     <text id="footer-addr" data-field="ip-rack-slot" x="24" y="1310" font-size="40" fill="#46586a" class="mono">IP — · RACK — · SLOT —</text>
-    <text id="footer-update" data-field="last-update" x="1176" y="1310" font-size="40" fill="#61707f" text-anchor="end" class="mono">ACT —</text>
+    <text id="plc-footer-update" data-field="last-update" x="1176" y="1310" font-size="40" fill="#61707f" text-anchor="end" class="mono">ACT —</text>
     <text id="footer-hw" data-field="firmware-serial" x="24" y="1356" font-size="40" fill="#61707f" class="mono">FW — · SN —</text>
     <text id="footer-latency" data-field="latency-source" x="1176" y="1356" font-size="40" fill="#61707f" text-anchor="end" class="mono">LAT — · —</text>
   </g>

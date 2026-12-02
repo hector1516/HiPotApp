@@ -6,11 +6,12 @@ export function ReprintPopup({ open, onClose }: { open: boolean; onClose: () => 
   const [list, setList] = useState<any[]>([]);
   const [sel, setSel] = useState<string>('');
   const [msg, setMsg] = useState('');
+  const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const load = async () => {
-    setMsg(''); setLoading(true);
+    setMsg(''); setOk(false); setLoading(true);
     try {
       const r:any = await invoke('history_list', { model: '', serial: '', start: '', end: '', limit: 50 });
       const arr = Array.isArray(r) ? r : (r.rows || []);
@@ -27,15 +28,16 @@ export function ReprintPopup({ open, onClose }: { open: boolean; onClose: () => 
 
   const doPrint = async () => {
     if (!sel) return;
-    setBusy(true); setMsg('');
+    setBusy(true); setMsg(''); setOk(false);
     try {
       const cfg = await invoke<any>('get_config').catch(() => ({}));
       const ip = cfg?.printer_ip || '';
       const port = parseInt(cfg?.printer_port || '9100', 10);
       const name = cfg?.printer_name || 'Zebra ZT231';
       const r = await invoke<string>('reprint_zebra', { eid: Number(sel), printerIp: ip, printerPort: port, printerName: name });
+      setOk(r === 'OK');
       setMsg(r === 'OK' ? 'Etiqueta enviada a Zebra ZT231' : `Error: ${r}`);
-    } catch (e: any) { setMsg(` ${e?.message ?? e}`); }
+    } catch (e: any) { setOk(false); setMsg(` ${e?.message ?? e}`); }
     finally { setBusy(false); }
   };
 
@@ -49,8 +51,7 @@ export function ReprintPopup({ open, onClose }: { open: boolean; onClose: () => 
             onClick={e => e.stopPropagation()}
             className="card" style={{ width: 'min(560px,96vw)', maxHeight: '88vh', overflow: 'auto', minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-              <h3 style={{ margin: 0, flex: 1 }}> Reimprimir etiqueta</h3>
-              <button className="btn sm" onClick={onClose}>Cerrar</button>
+              <h3 style={{ margin: 0, flex: 1 }}>Reimprimir etiqueta</h3>
             </div>
             <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>Últimos 20 registros con resultado <b style={{ color: '#166534' }}>BUENO</b> — seleccione y reimprima.</div>
             <select className="input" value={sel} onChange={e => setSel(e.target.value)} style={{ marginBottom: 10 }}>
@@ -65,10 +66,10 @@ export function ReprintPopup({ open, onClose }: { open: boolean; onClose: () => 
                 <div style={{ color: '#64748b' }}>Creado: {chosen.created?.slice(0, 19).replace('T',' ')}</div>
               </div>
             )}
-            {msg && <div className="toast-err" style={{ background: msg.startsWith('') ? '#e6f4ea' : undefined, borderColor: msg.startsWith('') ? '#a8d0b4' : undefined, color: msg.startsWith('') ? '#166534' : undefined }}>{msg}</div>}
+            {msg && <div className="toast-err" style={{ background: ok ? '#e6f4ea' : undefined, borderColor: ok ? '#a8d0b4' : undefined, color: ok ? '#166534' : undefined }}>{msg}</div>}
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8, flexWrap: 'wrap' }}>
               <button className="btn" onClick={onClose}>Cancelar</button>
-              <button className="btn primary" disabled={!sel || busy} onClick={doPrint}>{busy ? 'Enviando…' : ' Reimprimir'}</button>
+              <button className="btn primary" disabled={!sel || busy} onClick={doPrint}>{busy ? 'Enviando…' : 'Reimprimir'}</button>
             </div>
           </motion.div>
         </motion.div>

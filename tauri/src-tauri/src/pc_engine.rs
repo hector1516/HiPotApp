@@ -119,13 +119,67 @@ fn missing_calibrations(cal: &AnalogCalibration, components: &Value) -> Vec<Stri
         .collect()
 }
 
-fn output_off_all(client: &mut PlcClient, map: &OutputMap) {
+fn output_off_all(client: &mut PlcClient, map: &OutputMap) -> Result<(), String> {
     let mut addresses = map.all_addresses();
     addresses.extend(OutputMap::defaults().all_addresses());
     addresses.sort();
     addresses.dedup();
     let values: Vec<(&str, bool)> = addresses.iter().map(|q| (q.as_str(), false)).collect();
-    let _ = plc::write_bridge_outputs(client, &values);
+    plc::write_bridge_outputs(client, &values)
+}
+
+/// Registra un fallo de seguridad sin interrumpir la secuencia. Se usa cuando
+/// ya no hay nada que recuperar (por ejemplo el apagado final).
+fn log_safety_error(step: &str, error: &str) {
+    eprintln!("[pc_engine] {}: {}", step, error);
+    let _ = crate::db::repo::log_add(
+        "WARN",
+        "PLC",
+        "sequence_outputs",
+        Some(&format!("{}: {}", step, error)),
+        None,
+        None,
+        None,
+        None,
+        false,
+        Some(error),
+    );
+}
+
+/// Registra los avisos de escritura Q: DB100 quedó escrito pero la salida
+/// física no aceptó el cambio.
+fn log_write_warnings(step: &str, warnings: Vec<String>) {
+    for warning in warnings {
+        eprintln!("[pc_engine] {}: {}", step, warning);
+        let _ = crate::db::repo::log_add(
+            "WARN",
+            "PLC",
+            "sequence_outputs",
+            Some(&format!("{}: {}", step, warning)),
+            None,
+            None,
+            None,
+            None,
+            false,
+            Some(&warning),
+        );
+    }
+}
+
+/// Aborto del operador o paro activo. Se consulta después de cada espera y
+/// justo antes de energizar cualquier componente.
+fn check_abort(client: &mut PlcClient, nc: bool) -> Result<(), String> {
+    if runtime::is_estop() {
+        return Err("Paro de emergencia activo".to_string());
+    }
+    if runtime::is_requested() {
+        return Err("Prueba abortada por el operador".to_string());
+    }
+    if estop_active(client, nc)? {
+        runtime::set_estop(true);
+        return Err("Paro de emergencia activo".to_string());
+    }
+    Ok(())
 }
 
 fn emit_logic(app: &AppHandle, step: &str, label: &str, status: &str, extra: Value) {
@@ -193,7 +247,9 @@ pub fn run_electrical(
 ) -> Result<SequenceResult, String> {
     let result = run_electrical_inner(app, client, components, opts);
     // Salida segura garantizada en éxito, error, aborto o timeout.
-    output_off_all(client, &opts.output_map);
+    if let Err(e) = output_off_all(client, &opts.output_map) {
+        log_safety_error("apagado final", &e);
+    }
     result
 }
 
@@ -231,10 +287,13 @@ fn run_electrical_inner(
         return Err(format!("Flujo de lógica inválido: {}", e));
     }
 
-    output_off_all(client, &opts.output_map);
+    output_off_all(client, &opts.output_map)
+        .map_err(|e| format!("No se pudieron apagar las salidas al iniciar: {}", e))?;
     if estop_active(client, opts.estop_nc)? {
         runtime::set_estop(true);
-        output_off_all(client, &opts.output_map);
+        if let Err(e) = output_off_all(client, &opts.output_map) {
+            log_safety_error("apagado por paro", &e);
+        }
         emit_logic(
             app,
             "PARO",
@@ -266,7 +325,20 @@ fn run_electrical_inner(
     let use_120 = opts.voltage < 150.0;
     let km2 = opts.output_map.q("KM2_120")?;
     let km1 = opts.output_map.q("KM1_220")?;
-    plc::write_bridge_outputs(client, &[(km2, use_120), (km1, !use_120)])?;
+    check_abort(client, opts.estop_nc)?;
+    let voltage_writes = plc::interlocked_writes(
+        &opts.output_map,
+        &[("KM2_120", use_120), ("KM1_220", !use_120)],
+    )
+    .map_err(|e| format!("Interlock de voltaje: {}", e))?;
+    let voltage_refs: Vec<(&str, bool)> = voltage_writes
+        .iter()
+        .map(|(q, value)| (q.as_str(), *value))
+        .collect();
+    log_write_warnings(
+        "seleccionar voltaje",
+        plc::write_bridge_outputs_checked(client, &voltage_refs)?,
+    );
     let expected_voltage = opts.voltage;
     emit_logic(
         app,
@@ -289,6 +361,7 @@ fn run_electrical_inner(
         json!({ "duration_ms": stabilize_ms }),
     );
     sleep_with_estop(client, Duration::from_millis(stabilize_ms), opts.estop_nc)?;
+    check_abort(client, opts.estop_nc)?;
     let v_raw = read_analog(client, "IA4")?;
     let measured_voltage = opts
         .calibration
@@ -317,8 +390,9 @@ fn run_electrical_inner(
             "Voltaje fuera de rango: {:.1} V (esperado {:.0} V)",
             measured_voltage, expected_voltage
         );
-        plc::write_bridge_output(client, km2, false)?;
-        plc::write_bridge_output(client, km1, false)?;
+        if let Err(e) = plc::write_bridge_outputs(client, &[(km2, false), (km1, false)]) {
+            log_safety_error("apagar voltaje fuera de rango", &e);
+        }
         emit_logic(
             app,
             "APAGAR",
@@ -369,7 +443,7 @@ fn run_electrical_inner(
             continue;
         }
         let name = step.name.clone();
-        let Some(output) = component_output(&name) else {
+        let Some(output_key) = component_output(&name) else {
             errors.push(format!("Componente sin salida configurada: {}", name));
             continue;
         };
@@ -377,7 +451,7 @@ fn run_electrical_inner(
         let max = comp.get("max").and_then(|v| v.as_f64()).unwrap_or(0.0);
         let (range, range_key, _full_scale) = range_for(max);
         let range_output = opts.output_map.q(range_key)?;
-        let output = opts.output_map.q(output)?;
+        let output_q = opts.output_map.q(output_key)?;
         let channel = match range {
             "A" => "IA1",
             "B" => "IA2",
@@ -397,19 +471,36 @@ fn run_electrical_inner(
             }),
         );
 
-        if estop_active(client, opts.estop_nc)? {
-            output_off_all(client, &opts.output_map);
+        // Nunca energizar después de un aborto o un paro.
+        if let Err(e) = check_abort(client, opts.estop_nc) {
+            if let Err(off) = output_off_all(client, &opts.output_map) {
+                log_safety_error("apagado tras aborto", &off);
+            }
             emit_logic(
                 app,
                 "PARO",
                 "Verificar paro",
                 "fail",
-                json!({ "message": "Paro de emergencia activo", "component": name }),
+                json!({ "message": e, "component": name }),
             );
-            return Err("Paro de emergencia activo durante la secuencia".to_string());
+            return Err(e);
         }
 
-        plc::write_bridge_outputs(client, &[(output, true), (range_output, true)])?;
+        // Enciende primero el rango y luego la carga; el interlock apaga los
+        // rangos contrarios antes de escribir.
+        let on_writes = plc::interlocked_writes(
+            &opts.output_map,
+            &[(range_key, true), (output_key, true)],
+        )
+        .map_err(|e| format!("Interlock de salidas: {}", e))?;
+        let on_refs: Vec<(&str, bool)> = on_writes
+            .iter()
+            .map(|(q, value)| (q.as_str(), *value))
+            .collect();
+        log_write_warnings(
+            "energizar componente",
+            plc::write_bridge_outputs_checked(client, &on_refs)?,
+        );
         emit_logic(
             app,
             "ENERGIZAR",
@@ -418,7 +509,7 @@ fn run_electrical_inner(
             json!({
                 "component": name,
                 "range": range,
-                "outputs": [output, range_output],
+                "outputs": [range_output, output_q],
             }),
         );
 
@@ -435,6 +526,8 @@ fn run_electrical_inner(
             }),
         );
         sleep_with_estop(client, Duration::from_secs_f64(test_time), opts.estop_nc)?;
+        // Revisa aborto/paro después de cada espera.
+        check_abort(client, opts.estop_nc)?;
 
         let raw = read_analog(client, channel)?;
         let value = opts
@@ -461,7 +554,20 @@ fn run_electrical_inner(
             }),
         );
 
-        plc::write_bridge_outputs(client, &[(range_output, false), (output, false)])?;
+        // Apaga primero la carga y luego el rango.
+        let off_writes = plc::interlocked_writes(
+            &opts.output_map,
+            &[(output_key, false), (range_key, false)],
+        )
+        .map_err(|e| format!("Interlock de salidas: {}", e))?;
+        let off_refs: Vec<(&str, bool)> = off_writes
+            .iter()
+            .map(|(q, value)| (q.as_str(), *value))
+            .collect();
+        log_write_warnings(
+            "apagar componente",
+            plc::write_bridge_outputs_checked(client, &off_refs)?,
+        );
         component_results.push(ComponentResult {
             name: name.clone(),
             value,
@@ -477,10 +583,19 @@ fn run_electrical_inner(
         }
     }
 
-    plc::write_bridge_outputs(client, &[
-        (opts.output_map.q("KM2_120")?, false),
-        (opts.output_map.q("KM1_220")?, false),
-    ])?;
+    let km_off = plc::interlocked_writes(
+        &opts.output_map,
+        &[("KM2_120", false), ("KM1_220", false)],
+    )
+    .map_err(|e| format!("Interlock de voltaje: {}", e))?;
+    let km_off_refs: Vec<(&str, bool)> = km_off
+        .iter()
+        .map(|(q, value)| (q.as_str(), *value))
+        .collect();
+    log_write_warnings(
+        "apagar voltaje",
+        plc::write_bridge_outputs_checked(client, &km_off_refs)?,
+    );
     emit_logic(
         app,
         "APAGAR",

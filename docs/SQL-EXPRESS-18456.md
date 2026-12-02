@@ -24,17 +24,21 @@ Significa que SQL Server está encendido, pero **no acepta el usuario de Windows
 
 Si `sa` no tiene permiso para crear la base, usa una cuenta con `dbcreator`/`sysadmin` o crea la base manualmente (ver abajo).
 
-## Cuenta SQL por defecto (`eccsa`)
+## Cuenta por defecto (sin contraseña hardcodeada)
 
-A partir de v1.0.35 la app usa por defecto:
+Desde v1.4.0 la app **no** incluye contraseña SQL por defecto:
 
 | Campo | Valor |
 |---|---|
 | Servidor | `.\SQLEXPRESS` |
 | Base | `HiPotDB` |
-| Autenticación | SQL Server |
-| Usuario | `eccsa` |
-| Contraseña | `Qwe123456?` |
+| Autenticación | Windows Auth (usuario vacío) |
+| Usuario | *(vacío = Trusted_Connection)* |
+| Contraseña | *(vacía)* |
+
+Para usar una cuenta SQL, escribe usuario y contraseña en
+**Sistema → Base de datos local**. La app no intenta conectar con contraseña
+vacía: devuelve un error claro si hay usuario pero falta contraseña.
 
 La app también detecta las instancias locales y las muestra en una lista.
 
@@ -62,7 +66,10 @@ GO
 
 ### Seguridad
 
-La contraseña `Qwe123456?` queda en la configuración local y en el instalador. Si el repositorio o el instalador son públicos, cámbiala después de instalar y actualiza la app en **Configurar SQL**.
+No hay contraseña SQL en el código ni en la configuración inicial. Si usas
+autenticación SQL, la contraseña se guarda solo en la configuración local de
+cada PC y no se devuelve al frontend (`get_config` la redacta). Rota esa
+contraseña si el equipo se comparte o el disco no está cifrado.
 
 ## Script automático (recomendado)
 

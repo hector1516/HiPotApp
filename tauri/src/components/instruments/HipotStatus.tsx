@@ -23,7 +23,7 @@ export type HipotDataSource = 'serial' | 'cache' | 'none';
 export interface HipotStatusData {
   connection: HipotConnection;
   port: string | null;
-  baud: number;
+  baud: number | null;
   latency_ms: number | null;
   model: string;
   serial: string | null;
@@ -151,7 +151,7 @@ function buildFields(d: HipotStatusData): Record<string, string> {
     'screen-time': live ? formatSeconds(d.time_s) : 'N/D',
     'serial-fw': `SN ${d.serial ?? '—'} · FW ${d.firmware ?? '—'}`,
     calibration: `CAL ${d.calibration_date ?? '—'}`,
-    'port-baud': `${d.port ?? '—'} · ${d.baud} 8N1`,
+    'port-baud': `${d.port ?? '—'} · ${d.baud ?? '—'} 8N1`,
     'update-source': `ACT ${d.last_update ?? '—'} · ${sourceLabel}`,
   };
 }
@@ -188,7 +188,15 @@ export function HipotStatus({ data, className, onOpenDetail }: HipotStatusProps)
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
       style={{ width: '100%' }}
+      role={onOpenDetail ? 'button' : undefined}
+      tabIndex={onOpenDetail ? 0 : undefined}
       onClick={onOpenDetail}
+      onKeyDown={onOpenDetail ? (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpenDetail();
+        }
+      } : undefined}
     >
       <div
         ref={hostRef}

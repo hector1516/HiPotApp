@@ -18,6 +18,9 @@ use std::time::{Duration, Instant};
 type OpenPort = (String, u32, Box<dyn SerialPort>);
 
 static PORT: OnceLock<Mutex<Option<OpenPort>>> = OnceLock::new();
+/// Último `TD?` parseado. Alimenta la telemetría en vivo del snapshot mientras
+/// `TEST_RUNNING`; sin esto la UI solo vería `hipot_live={}`.
+static LAST_TD: OnceLock<Mutex<Value>> = OnceLock::new();
 
 const ACK: u8 = 0x06;
 const NAK: u8 = 0x15;
@@ -26,6 +29,34 @@ const TEMP_NAME: &str = "HIPOTAPP";
 
 fn port_slot() -> &'static Mutex<Option<OpenPort>> {
     PORT.get_or_init(|| Mutex::new(None))
+}
+
+fn last_td_slot() -> &'static Mutex<Value> {
+    LAST_TD.get_or_init(|| Mutex::new(json!({})))
+}
+
+fn store_last_td(parsed: &Value) {
+    if let Ok(mut guard) = last_td_slot().lock() {
+        *guard = parsed.clone();
+    }
+}
+
+/// Último `TD?` parseado durante la prueba en curso.
+pub fn last_td() -> Value {
+    last_td_slot()
+        .lock()
+        .map(|guard| guard.clone())
+        .unwrap_or_else(|_| json!({}))
+}
+
+/// Limpia la telemetría al iniciar o terminar una prueba.
+pub fn clear_last_td() {
+    store_last_td(&json!({}));
+}
+
+/// Aborto del operador o paro de emergencia: ambos deben detener el Hipot.
+fn abort_requested() -> bool {
+    runtime::is_requested() || runtime::is_estop()
 }
 
 #[derive(Clone, Debug)]
@@ -263,6 +294,9 @@ pub fn prepare_test(
     if time <= 0.0 {
         return Err("Hipot: tiempo no configurado en la receta".to_string());
     }
+    if abort_requested() {
+        return Err("Hipot: prueba abortada antes de preparar el paso".to_string());
+    }
 
     let file = ensure_temp_file(cfg)?;
     let initial_steps = query_step_count(cfg);
@@ -303,12 +337,20 @@ pub fn run_test(
     current_max: f64,
     time: f64,
 ) -> Result<Value, String> {
-    if runtime::is_requested() {
+    if abort_requested() {
         let _ = command(cfg, "RESET");
+        clear_last_td();
         return Err("Hipot: prueba abortada antes de iniciar".to_string());
     }
     let _ = command(cfg, "RESET");
+    clear_last_td();
     let prep = prepare_test(cfg, voltage, current_max, time)?;
+    // Comprobación inmediatamente antes de energizar: entre preparar y TEST
+    // pudo llegar un aborto o un paro.
+    if abort_requested() {
+        let _ = command(cfg, "RESET");
+        return Err("Hipot: prueba abortada antes de energizar".to_string());
+    }
     let start = command(cfg, "TEST")?;
     let timeout = Duration::from_secs((time.max(1.0).ceil() as u64).saturating_add(30));
     let started = Instant::now();
@@ -317,8 +359,9 @@ pub fn run_test(
 
     loop {
         std::thread::sleep(Duration::from_millis(500));
-        if runtime::is_requested() {
+        if abort_requested() {
             let _ = command(cfg, "RESET");
+            clear_last_td();
             return Err("Hipot: prueba abortada por el operador o paro de emergencia".to_string());
         }
         let mut status = None;
@@ -335,6 +378,7 @@ pub fn run_test(
             Some(value) => value,
             None => {
                 let _ = command(cfg, "RESET");
+                clear_last_td();
                 return Err("Hipot: no responde a TD? durante la prueba".to_string());
             }
         };
@@ -342,6 +386,7 @@ pub fn run_test(
             .get("parsed")
             .cloned()
             .unwrap_or_else(|| json!({}));
+        store_last_td(&parsed);
         let status_text = parsed
             .get("status")
             .and_then(|s| s.as_str())
@@ -356,21 +401,23 @@ pub fn run_test(
         }
 
         if parsed.get("pass").is_some() {
-            // Evita tomar como resultado un PASS viejo del ciclo anterior.
-            if started.elapsed() >= Duration::from_secs(1) || saw_progress {
+            // Solo un PASS/FAIL posterior a progreso real. Un resultado viejo
+            // del ciclo anterior no puede aprobar esta prueba.
+            if saw_progress {
                 last = parsed;
                 break;
             }
         }
 
-        last = parsed;
         if started.elapsed() > timeout {
             let _ = command(cfg, "RESET");
+            clear_last_td();
             return Err("Hipot: timeout esperando PASS/FAIL".to_string());
         }
     }
 
     let _ = command(cfg, "RESET");
+    clear_last_td();
 
     if last.get("pass").is_none() {
         return Err("Hipot: sin resultado PASS/FAIL".to_string());
@@ -413,15 +460,16 @@ fn ensure_temp_file(cfg: &HipotConfig) -> Result<u32, String> {
     // Busca un bloque libre cercano al final de la memoria y luego los primeros
     // bloques, que es donde suele estar libre un equipo nuevo.
     for n in (1950..=TEMP_FILE).rev().chain(1..=10) {
-        match file_name(cfg, n) {
-            Some(name) if name.to_uppercase().contains(TEMP_NAME) => {
+        match file_slot(cfg, n) {
+            Ok(Some(name)) if name.to_uppercase().contains(TEMP_NAME) => {
                 match send_raw(cfg, &format!("FL {}", n)) {
                     Ok(_) => return Ok(n),
                     Err(e) => last_error = Some(format!("memoria {}: FL: {}", n, e)),
                 }
             }
-            Some(_) => continue,
-            None => {
+            // Nombre de otro archivo: bloque ocupado, no se toca.
+            Ok(Some(_)) => continue,
+            Ok(None) => {
                 match create_temp_file(cfg, n) {
                     Ok(_) => {
                         match send_raw(cfg, &format!("FL {}", n)) {
@@ -432,6 +480,11 @@ fn ensure_temp_file(cfg: &HipotConfig) -> Result<u32, String> {
                     Err(e) => last_error = Some(format!("memoria {}: {}", n, e)),
                 }
             }
+            Err(e) => {
+                // `LF?` falló (NAK, timeout, sin respuesta): no se sabe si el
+                // bloque está libre. Nunca se crea ni se sobrescribe con FSA.
+                last_error = Some(format!("memoria {}: LF?: {}", n, e));
+            }
         }
     }
     Err(format!(
@@ -440,8 +493,12 @@ fn ensure_temp_file(cfg: &HipotConfig) -> Result<u32, String> {
     ))
 }
 
-fn file_name(cfg: &HipotConfig, n: u32) -> Option<String> {
-    let value = command(cfg, &format!("LF {}?", n)).ok()?;
+/// Consulta `LF n?` distinguiendo "bloque libre" de un error del equipo.
+///
+/// `Ok(None)` = el equipo respondió ACK/vacío (bloque sin nombre).
+/// `Ok(Some(name))` = bloque con nombre. `Err` = NAK/timeout: no se sabe nada.
+fn file_slot(cfg: &HipotConfig, n: u32) -> Result<Option<String>, String> {
+    let value = command(cfg, &format!("LF {}?", n))?;
     let response = value
         .get("response")
         .and_then(|s| s.as_str())
@@ -449,9 +506,9 @@ fn file_name(cfg: &HipotConfig, n: u32) -> Option<String> {
         .trim()
         .to_string();
     if response.is_empty() || response.eq_ignore_ascii_case("ACK") {
-        None
+        Ok(None)
     } else {
-        Some(response)
+        Ok(Some(response))
     }
 }
 
@@ -657,5 +714,17 @@ mod tests {
         assert_eq!(parse_first_int("3"), 3);
         assert_eq!(parse_first_int("Step Total: 2"), 2);
         assert_eq!(parse_first_int("ACK"), 0);
+    }
+
+    #[test]
+    fn stores_and_clears_live_td_telemetry() {
+        clear_last_td();
+        let parsed = parse_td("1, ACW, Dwell, 0.30, 0.296, 0.5");
+        store_last_td(&parsed);
+        let live = last_td();
+        assert_eq!(live["status"], json!("DWELL"));
+        assert_eq!(live["current"], json!(0.296));
+        clear_last_td();
+        assert!(last_td().as_object().map(|o| o.is_empty()).unwrap_or(false));
     }
 }

@@ -10,6 +10,7 @@
 
 
 
+use crate::output_map::OutputMap;
 use s7::client::Client;
 use s7::tcp::Transport;
 use serde_json::{json, Value};
@@ -504,9 +505,24 @@ pub fn read_bridge(c: &mut PlcClient) -> Result<Value, String> {
 }
 
 /// Escribe varias salidas en una sola lectura/escritura de QB0..QB3.
+///
+/// No aplica interlocks: recibe direcciones Q ya resueltas. Para energizar
+/// salidas lógicas usar [`interlocked_writes`] antes de llamar aquí.
 pub fn write_bridge_outputs(c: &mut PlcClient, values: &[(&str, bool)]) -> Result<(), String> {
+    write_bridge_outputs_checked(c, values).map(|_| ())
+}
+
+/// Igual que [`write_bridge_outputs`], pero devuelve los avisos de escritura Q.
+///
+/// DB100 es la fuente de verdad para el PLC puente: si se escribió, la
+/// operación cuenta como hecha aunque el área Q física no acepte la escritura.
+/// Esos fallos se devuelven como warning y se registran en el log.
+pub fn write_bridge_outputs_checked(
+    c: &mut PlcClient,
+    values: &[(&str, bool)],
+) -> Result<Vec<String>, String> {
     if values.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let mut buf = vec![0u8; 4];
     c.ag_read(BRIDGE_DB, BRIDGE_OUTPUT_OFFSET, 4, &mut buf)
@@ -528,37 +544,86 @@ pub fn write_bridge_outputs(c: &mut PlcClient, values: &[(&str, bool)]) -> Resul
     // FC1 del PLC solo copia Q -> DB100. Para que la salida física cambie,
     // escribe también el área Q. Si el PLC ya copia DB100.QB a Q, el valor
     // coincide y no hay conflicto.
+    let mut warnings = Vec::new();
     for (q, value) in values {
         if let Err(e) = write_q(c, q, *value) {
             // FC1 puede copiar DB100.QB a QB. Si el PLC no permite escribir Q
             // directo aquí, no se aborta la operación: DB100 ya quedó escrito.
-            eprintln!("[plc] escritura directa {} no disponible: {}", q, e);
+            let warning = format!("DB100 escrito pero Q {} = {} falló: {}", q, value, e);
+            eprintln!("[plc] {}", warning);
+            let _ = crate::db::repo::log_add(
+                "WARN",
+                "PLC",
+                "output_q_write",
+                Some(&warning),
+                None,
+                Some(&format!("{}={}", q, value)),
+                None,
+                None,
+                false,
+                Some(&e),
+            );
+            warnings.push(warning);
         }
     }
-    Ok(())
+    Ok(warnings)
 }
 
-/// Escribe una salida lógica en QB0..QB3 del PLC puente.
+/// Escribe una salida en QB0..QB3 del PLC puente.
+#[allow(dead_code)] // compatibilidad: los flujos usan write_bridge_outputs
 pub fn write_bridge_output(c: &mut PlcClient, q: &str, value: bool) -> Result<(), String> {
-    let (byte, bit) = parse_q(q)?;
-    if !(0..4).contains(&byte) {
-        return Err(format!("Salida fuera de QB0..QB3: {}", q));
+    write_bridge_outputs(c, &[(q, value)])
+}
+
+// --- Interlocks de salidas ---
+//
+// El hardware no permite KM1_220 y KM2_120 a la vez ni dos rangos de corriente
+// activos. La app lo impide en un solo punto antes de escribir el PLC.
+
+/// Salidas lógicas que deben apagarse antes de energizar `key`.
+pub fn interlock_conflicts(key: &str) -> &'static [&'static str] {
+    match key {
+        "KM1_220" => &["KM2_120"],
+        "KM2_120" => &["KM1_220"],
+        "RANGE_1A" => &["RANGE_10A", "RANGE_20A"],
+        "RANGE_10A" => &["RANGE_1A", "RANGE_20A"],
+        "RANGE_20A" => &["RANGE_1A", "RANGE_10A"],
+        _ => &[],
     }
-    let offset = BRIDGE_OUTPUT_OFFSET + byte;
-    let mut buf = vec![0u8; 1];
-    c.ag_read(BRIDGE_DB, offset, 1, &mut buf)
-        .map_err(|e| e.to_string())?;
-    if value {
-        buf[0] |= 1 << bit;
+}
+
+fn set_state(state: &mut Vec<(String, bool)>, key: &str, value: bool) {
+    if let Some(slot) = state.iter_mut().find(|(k, _)| k == key) {
+        slot.1 = value;
     } else {
-        buf[0] &= !(1 << bit);
+        state.push((key.to_string(), value));
     }
-    c.ag_write(BRIDGE_DB, offset, 1, &mut buf)
-        .map_err(|e| e.to_string())?;
-    if let Err(e) = write_q(c, q, value) {
-        eprintln!("[plc] escritura directa {} no disponible: {}", q, e);
+}
+
+/// Traduce salidas lógicas a escrituras Q respetando los interlocks.
+///
+/// Las salidas contrarias se apagan primero y nunca quedan dos encendidas:
+/// si la misma llamada pide dos salidas excluyentes, gana la última. El
+/// resultado escribe primero los apagados y luego los encendidos.
+pub fn interlocked_writes(
+    map: &OutputMap,
+    values: &[(&str, bool)],
+) -> Result<Vec<(String, bool)>, String> {
+    let mut state: Vec<(String, bool)> = Vec::new();
+    for (key, value) in values {
+        if *value {
+            for conflict in interlock_conflicts(key) {
+                set_state(&mut state, conflict, false);
+            }
+        }
+        set_state(&mut state, key, *value);
     }
-    Ok(())
+    let (off, on): (Vec<_>, Vec<_>) = state.into_iter().partition(|(_, value)| !*value);
+    let mut writes = Vec::new();
+    for (key, value) in off.into_iter().chain(on) {
+        writes.push((map.q(&key)?.to_string(), value));
+    }
+    Ok(writes)
 }
 
 pub fn read_results(c: &mut PlcClient) -> Value {
@@ -640,5 +705,53 @@ mod tests {
         assert_eq!(value_as_i64(&json!("12")), 12);
         assert!((value_as_f64(&json!("1,5")) - 1.5).abs() < 0.001);
         assert!((value_as_f64(&json!(2.25)) - 2.25).abs() < 0.001);
+    }
+
+    fn map() -> OutputMap {
+        OutputMap::defaults()
+    }
+
+    #[test]
+    fn interlock_switches_off_the_other_voltage_output() {
+        let writes = interlocked_writes(&map(), &[("KM1_220", true)]).unwrap();
+        assert_eq!(
+            writes,
+            vec![("Q0.0".to_string(), false), ("Q0.1".to_string(), true)]
+        );
+
+        let writes = interlocked_writes(&map(), &[("KM2_120", true)]).unwrap();
+        assert_eq!(
+            writes,
+            vec![("Q0.1".to_string(), false), ("Q0.0".to_string(), true)]
+        );
+    }
+
+    #[test]
+    fn interlock_allows_only_one_current_range() {
+        let writes = interlocked_writes(&map(), &[("RANGE_10A", true)]).unwrap();
+        assert!(writes.contains(&("Q0.3".to_string(), false)));
+        assert!(writes.contains(&("Q0.2".to_string(), false)));
+        assert!(writes.contains(&("Q0.4".to_string(), true)));
+        assert_eq!(writes.iter().filter(|(_, value)| *value).count(), 1);
+    }
+
+    #[test]
+    fn interlock_last_request_wins_on_conflict() {
+        let writes =
+            interlocked_writes(&map(), &[("KM1_220", true), ("KM2_120", true)]).unwrap();
+        assert_eq!(writes.iter().filter(|(_, value)| *value).count(), 1);
+        assert!(writes.contains(&("Q0.1".to_string(), false)));
+        assert!(writes.contains(&("Q0.0".to_string(), true)));
+    }
+
+    #[test]
+    fn interlock_turns_off_without_touching_the_others() {
+        let writes = interlocked_writes(&map(), &[("FAN", false)]).unwrap();
+        assert_eq!(writes, vec![("Q0.5".to_string(), false)]);
+    }
+
+    #[test]
+    fn interlock_rejects_unknown_logical_output() {
+        assert!(interlocked_writes(&map(), &[("NOPE", true)]).is_err());
     }
 }
