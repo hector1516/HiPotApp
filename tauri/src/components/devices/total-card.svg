@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  total-card.svg — HiPotApp · tarjeta TOTAL
+  Canvas 1200 × 900, fondo transparente, sin raster.
+  data-state: offline | idle | testing | pass | fail | disabled | unknown
+  data-energized: on | off (solo testing con enabled)
+-->
+<svg xmlns="http://www.w3.org/2000/svg" id="card-total" viewBox="0 0 1200 900" width="1200" height="900"
+     role="img" aria-labelledby="total-title total-desc"
+     data-state="unknown" data-energized="off">
+  <title id="total-title">TOTAL · consumo total</title>
+  <desc id="total-desc">Consumo total del ciclo: suma, desglose de componentes, cuenta regresiva y último total.</desc>
+
+  <defs>
+    <style><![CDATA[
+      #card-total{
+        --state:#8b98a5; --out:#c3ccd6;
+        --ink:#16212d; --muted:#5b6b7d;
+      }
+      #card-total text{
+        font-family:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;
+        font-variant-numeric:tabular-nums;
+      }
+      #card-total .mono{font-family:"Cascadia Mono","Consolas",ui-monospace,monospace}
+
+      #card-total[data-state="idle"]{ --state:#1e40af }
+      #card-total[data-state="testing"]{ --state:#b7790f }
+      #card-total[data-state="pass"]{ --state:#166534 }
+      #card-total[data-state="fail"]{ --state:#991b1b }
+      #card-total[data-state="offline"]{ --state:#6b7a89 }
+      #card-total[data-state="disabled"]{ --state:#8b98a5 }
+      #card-total[data-state="unknown"]{ --state:#8b98a5 }
+
+      #card-total[data-energized="on"]{ --out:#b7790f }
+
+      #card-total .state-dot{ fill:var(--state) }
+      #card-total .out-dot{ fill:var(--out) }
+      #card-total .ring{ stroke:var(--state) }
+      #card-total .ring-glow{ stroke:var(--state) }
+      #card-total .pill{ stroke:#d5dee7 }
+      #card-total #total-state .pill{ stroke:var(--state) }
+      #card-total .gauge{ stroke:var(--state) }
+      #card-total .bd-dot{ fill:#c3ccd6 }
+      #card-total .bd.on .bd-dot{ fill:var(--state) }
+      #card-total .bd.on text{ fill:#16212d }
+
+      #card-total[data-state="disabled"] #total-body{ opacity:.5 }
+      #card-total[data-state="offline"] #total-art{ opacity:.72 }
+
+      #card-total[data-state="testing"][data-energized="on"] .out-dot,
+      #card-total[data-state="testing"][data-energized="on"] .state-dot{
+        animation:total-pulse 1.8s cubic-bezier(.22,1,.36,1) infinite }
+      #card-total[data-state="testing"] .gauge{ animation:total-pulse 1.8s cubic-bezier(.22,1,.36,1) infinite }
+
+      #card-total[data-state="testing"] #total-rotor{ animation:total-spin 12s linear infinite }
+      #card-total[data-state="testing"] .airflow{ opacity:.22 }
+      #card-total[data-state="testing"] .light-glow{ opacity:.42 }
+      #card-total[data-state="testing"] .light-halo{ opacity:.12 }
+      #card-total[data-state="testing"] .heater{ opacity:.85 }
+
+      #card-total .ring-glow{ opacity:0 }
+      #card-total[data-state="pass"] .ring-glow{
+        animation:total-bloom 2.4s cubic-bezier(.22,1,.36,1) 1 both }
+      #card-total[data-state="fail"] .ring-glow{
+        animation:total-fail 1.5s cubic-bezier(.22,1,.36,1) infinite }
+
+      #total-rotor{ transform-box:fill-box; transform-origin:center }
+
+      @keyframes total-spin{ to{ rotate:360deg } }
+      @keyframes total-pulse{ 0%,100%{opacity:.4} 50%{opacity:1} }
+      @keyframes total-bloom{ 0%{opacity:.75} 40%{opacity:.2} 100%{opacity:0} }
+      @keyframes total-fail{
+        0%,100%{opacity:0} 8%{opacity:.85} 22%{opacity:0} 52%{opacity:.45} 70%{opacity:0}
+      }
+
+      @media (prefers-reduced-motion: reduce){
+        #card-total *{ animation:none !important; transition:none !important }
+        #card-total .ring-glow{ opacity:0 }
+      }
+    ]]></style>
+  </defs>
+
+  <g id="total-body">
+    <rect x="24" y="24" width="1152" height="852" rx="28" fill="#ffffff" stroke="#d5dee7" stroke-width="3"/>
+
+    <text id="total-label" data-field="label" x="56" y="112" font-size="56" font-weight="650" fill="#16212d">TOTAL</text>
+
+    <g id="total-out">
+      <rect class="pill" x="340" y="58" width="360" height="72" rx="36" fill="#f4f7fa" stroke="#d5dee7" stroke-width="2"/>
+      <circle class="out-dot" cx="376" cy="94" r="11"/>
+      <text id="total-out-code" data-field="out" x="404" y="110" font-size="44" fill="#46586a" class="mono">SIN SALIDA</text>
+    </g>
+
+    <g id="total-state">
+      <rect class="pill" x="748" y="58" width="400" height="72" rx="36" fill="#f4f7fa" stroke="#d5dee7" stroke-width="2"/>
+      <circle class="state-dot" cx="788" cy="94" r="12"/>
+      <text id="total-state-text" data-field="state-text" x="818" y="110" font-size="44" font-weight="600" fill="#16212d">SIN LECTURA</text>
+    </g>
+
+    <g id="total-art">
+      <rect x="56" y="180" width="544" height="620" rx="24" fill="#f7f9fb" stroke="#e2e9f0" stroke-width="2"/>
+      <g transform="translate(328,292) scale(1)">
+      <circle r="96" fill="none" stroke="#dfe5ea" stroke-width="18"/>
+      <path class="gauge" d="M-72 64 A 96 96 0 1 1 72 64" fill="none" stroke="#b9c5d0"
+            stroke-width="18" stroke-linecap="round"/>
+      <circle r="64" fill="#f4f7fa" stroke="#b9c5d0" stroke-width="2"/>
+      <path d="M-30 -28 H30 L4 0 L30 28 H-30" fill="none" stroke="#2b3a4a"
+            stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+      </g>
+      <!-- desglose de componentes activos -->
+      <text x="92" y="412" font-size="40" fill="#7b8794">COMPONENTES ACTIVOS</text>
+      <g id="total-bd-1" class="bd">
+        <circle class="bd-dot" cx="104" cy="451" r="9" fill="#c3ccd6"/>
+        <text id="total-bd-1-label" x="132" y="464" font-size="40" fill="#5b6b7d">—</text>
+        <text id="total-bd-1-value" x="568" y="464" font-size="40" fill="#16212d" text-anchor="end">—</text>
+      </g>
+      <g id="total-bd-2" class="bd">
+        <circle class="bd-dot" cx="104" cy="505" r="9" fill="#c3ccd6"/>
+        <text id="total-bd-2-label" x="132" y="518" font-size="40" fill="#5b6b7d">—</text>
+        <text id="total-bd-2-value" x="568" y="518" font-size="40" fill="#16212d" text-anchor="end">—</text>
+      </g>
+      <g id="total-bd-3" class="bd">
+        <circle class="bd-dot" cx="104" cy="559" r="9" fill="#c3ccd6"/>
+        <text id="total-bd-3-label" x="132" y="572" font-size="40" fill="#5b6b7d">—</text>
+        <text id="total-bd-3-value" x="568" y="572" font-size="40" fill="#16212d" text-anchor="end">—</text>
+      </g>
+      <g id="total-bd-4" class="bd">
+        <circle class="bd-dot" cx="104" cy="613" r="9" fill="#c3ccd6"/>
+        <text id="total-bd-4-label" x="132" y="626" font-size="40" fill="#5b6b7d">—</text>
+        <text id="total-bd-4-value" x="568" y="626" font-size="40" fill="#16212d" text-anchor="end">—</text>
+      </g>
+      <g id="total-bd-5" class="bd">
+        <circle class="bd-dot" cx="104" cy="667" r="9" fill="#c3ccd6"/>
+        <text id="total-bd-5-label" x="132" y="680" font-size="40" fill="#5b6b7d">—</text>
+        <text id="total-bd-5-value" x="568" y="680" font-size="40" fill="#16212d" text-anchor="end">—</text>
+      </g>
+      <g id="total-bd-6" class="bd">
+        <circle class="bd-dot" cx="104" cy="721" r="9" fill="#c3ccd6"/>
+        <text id="total-bd-6-label" x="132" y="734" font-size="40" fill="#5b6b7d">—</text>
+        <text id="total-bd-6-value" x="568" y="734" font-size="40" fill="#16212d" text-anchor="end">—</text>
+      </g>
+    </g>
+
+    <g id="total-readout">
+      <text x="1148" y="230" font-size="40" fill="#7b8794" text-anchor="end">TOTAL DEL CICLO (A)</text>
+
+      <g id="total-ring">
+        <circle cx="894" cy="428" r="130" fill="none" stroke="#e6ebf0" stroke-width="16"/>
+        <circle id="total-ring-fill" class="ring" cx="894" cy="428" r="130" fill="none"
+                stroke-width="16" stroke-linecap="round" transform="rotate(-90 894 428)"
+                stroke-dasharray="816.8" stroke-dashoffset="816.8"/>
+        <circle class="ring-glow" cx="894" cy="428" r="142" fill="none" stroke-width="10"/>
+      </g>
+
+      <text id="total-value" data-field="value" x="894" y="420" font-size="72" font-weight="650"
+            fill="#16212d" text-anchor="middle">N/D</text>
+      <text id="total-remaining" data-field="remaining" x="894" y="486" font-size="44"
+            fill="#5b6b7d" text-anchor="middle">—</text>
+
+      <text id="total-range" data-field="range" x="894" y="612" font-size="44" fill="#5b6b7d"
+            text-anchor="middle">RANGO —</text>
+      <text id="total-last" data-field="last" x="894" y="674" font-size="40" fill="#5b6b7d"
+            text-anchor="middle">ÚLTIMO — · —</text>
+      <text id="total-duration" data-field="duration" x="894" y="722" font-size="40" fill="#5b6b7d"
+            text-anchor="middle">DURACIÓN —</text>
+      <text id="total-msg" data-field="msg" x="894" y="792" font-size="40" fill="#61707f"
+            text-anchor="middle">—</text>
+      <text id="total-msg2" data-field="msg2" x="894" y="840" font-size="40" fill="#61707f"
+            text-anchor="middle"></text>
+    </g>
+  </g>
+</svg>

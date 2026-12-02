@@ -5,6 +5,7 @@ import { Gauge } from '../components/Gauge';
 import { GaugeZoomModal, playGaugeTone, type ZoomGauge } from '../components/GaugeZoomModal';
 import { HipotStatus } from '../components/instruments/HipotStatus';
 import { PlcStatus } from '../components/instruments/PlcStatus';
+import { DeviceCards } from '../components/devices/DeviceCards';
 import { AppVariableMap } from '../components/AppVariableMap';
 import { mapHipotStatus, mapPlcStatus } from '../hardware/statusModels';
 import { useDevices } from '../hooks/useDevices';
@@ -299,6 +300,16 @@ export function LiveScreen({
 
       {viewMode === 'instruments' ? (
         <div className="live-instruments">
+          <div style={{ gridColumn: '1 / -1' }}>
+            <DeviceCards
+              values={Object.fromEntries(COMPONENTS.map(name => [name, componentValue(name)]))}
+              limits={limits}
+              components={COMPONENTS.map(name => ({ name, enabled: true }))}
+              plcConnected={plcOk}
+              phase={phase}
+            />
+          </div>
+
           <section className="instrument-card instrument-card-hipot">
             <div className="instrument-card-head">
               <div>

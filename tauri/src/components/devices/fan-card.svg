@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  fan-card.svg — HiPotApp · tarjeta FAN
+  Canvas 1200 × 900, fondo transparente, sin raster.
+  data-state: offline | idle | testing | pass | fail | disabled | unknown
+  data-energized: on | off (solo testing con enabled)
+-->
+<svg xmlns="http://www.w3.org/2000/svg" id="card-fan" viewBox="0 0 1200 900" width="1200" height="900"
+     role="img" aria-labelledby="fan-title fan-desc"
+     data-state="unknown" data-energized="off">
+  <title id="fan-title">FAN · Q0.5 · K3</title>
+  <desc id="fan-desc">Consumo de FAN: valor actual, rango de receta, cuenta regresiva y último valor.</desc>
+
+  <defs>
+    <style><![CDATA[
+      #card-fan{
+        --state:#8b98a5; --out:#c3ccd6;
+        --ink:#16212d; --muted:#5b6b7d;
+      }
+      #card-fan text{
+        font-family:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;
+        font-variant-numeric:tabular-nums;
+      }
+      #card-fan .mono{font-family:"Cascadia Mono","Consolas",ui-monospace,monospace}
+
+      #card-fan[data-state="idle"]{ --state:#1e40af }
+      #card-fan[data-state="testing"]{ --state:#b7790f }
+      #card-fan[data-state="pass"]{ --state:#166534 }
+      #card-fan[data-state="fail"]{ --state:#991b1b }
+      #card-fan[data-state="offline"]{ --state:#6b7a89 }
+      #card-fan[data-state="disabled"]{ --state:#8b98a5 }
+      #card-fan[data-state="unknown"]{ --state:#8b98a5 }
+
+      #card-fan[data-energized="on"]{ --out:#b7790f }
+
+      #card-fan .state-dot{ fill:var(--state) }
+      #card-fan .out-dot{ fill:var(--out) }
+      #card-fan .ring{ stroke:var(--state) }
+      #card-fan .ring-glow{ stroke:var(--state) }
+      #card-fan .pill{ stroke:#d5dee7 }
+      #card-fan #fan-state .pill{ stroke:var(--state) }
+      #card-fan .gauge{ stroke:var(--state) }
+      #card-fan .bd-dot{ fill:#c3ccd6 }
+      #card-fan .bd.on .bd-dot{ fill:var(--state) }
+      #card-fan .bd.on text{ fill:#16212d }
+
+      #card-fan[data-state="disabled"] #fan-body{ opacity:.5 }
+      #card-fan[data-state="offline"] #fan-art{ opacity:.72 }
+
+      #card-fan[data-state="testing"][data-energized="on"] .out-dot,
+      #card-fan[data-state="testing"][data-energized="on"] .state-dot{
+        animation:fan-pulse 1.8s cubic-bezier(.22,1,.36,1) infinite }
+      #card-fan[data-state="testing"] .gauge{ animation:fan-pulse 1.8s cubic-bezier(.22,1,.36,1) infinite }
+
+      #card-fan[data-state="testing"] #fan-rotor{ animation:fan-spin 12s linear infinite }
+      #card-fan[data-state="testing"] .airflow{ opacity:.22 }
+      #card-fan[data-state="testing"] .light-glow{ opacity:.42 }
+      #card-fan[data-state="testing"] .light-halo{ opacity:.12 }
+      #card-fan[data-state="testing"] .heater{ opacity:.85 }
+
+      #card-fan .ring-glow{ opacity:0 }
+      #card-fan[data-state="pass"] .ring-glow{
+        animation:fan-bloom 2.4s cubic-bezier(.22,1,.36,1) 1 both }
+      #card-fan[data-state="fail"] .ring-glow{
+        animation:fan-fail 1.5s cubic-bezier(.22,1,.36,1) infinite }
+
+      #fan-rotor{ transform-box:fill-box; transform-origin:center }
+
+      @keyframes fan-spin{ to{ rotate:360deg } }
+      @keyframes fan-pulse{ 0%,100%{opacity:.4} 50%{opacity:1} }
+      @keyframes fan-bloom{ 0%{opacity:.75} 40%{opacity:.2} 100%{opacity:0} }
+      @keyframes fan-fail{
+        0%,100%{opacity:0} 8%{opacity:.85} 22%{opacity:0} 52%{opacity:.45} 70%{opacity:0}
+      }
+
+      @media (prefers-reduced-motion: reduce){
+        #card-fan *{ animation:none !important; transition:none !important }
+        #card-fan .ring-glow{ opacity:0 }
+      }
+    ]]></style>
+  </defs>
+
+  <g id="fan-body">
+    <rect x="24" y="24" width="1152" height="852" rx="28" fill="#ffffff" stroke="#d5dee7" stroke-width="3"/>
+
+    <text id="fan-label" data-field="label" x="56" y="112" font-size="56" font-weight="650" fill="#16212d">FAN</text>
+
+    <g id="fan-out">
+      <rect class="pill" x="340" y="58" width="360" height="72" rx="36" fill="#f4f7fa" stroke="#d5dee7" stroke-width="2"/>
+      <circle class="out-dot" cx="376" cy="94" r="11"/>
+      <text id="fan-out-code" data-field="out" x="404" y="110" font-size="44" fill="#46586a" class="mono">Q0.5 · K3</text>
+    </g>
+
+    <g id="fan-state">
+      <rect class="pill" x="748" y="58" width="400" height="72" rx="36" fill="#f4f7fa" stroke="#d5dee7" stroke-width="2"/>
+      <circle class="state-dot" cx="788" cy="94" r="12"/>
+      <text id="fan-state-text" data-field="state-text" x="818" y="110" font-size="44" font-weight="600" fill="#16212d">SIN LECTURA</text>
+    </g>
+
+    <g id="fan-art">
+      <rect x="56" y="180" width="544" height="620" rx="24" fill="#f7f9fb" stroke="#e2e9f0" stroke-width="2"/>
+      <g transform="translate(328,486) scale(1)">
+      <circle r="188" fill="#e7ecf1" stroke="#b9c5d0" stroke-width="3"/>
+      <circle r="168" fill="#f4f7fa"/>
+      <g id="fan-rotor" class="blades">
+        <path d="M0 0 C 34 -6 66 -38 70 -104 C 34 -84 8 -44 0 0 Z" fill="#cfd9e2" stroke="#b9c5d0" stroke-width="3"/>
+        <path d="M0 0 C 34 -6 66 -38 70 -104 C 34 -84 8 -44 0 0 Z" fill="#cfd9e2" stroke="#b9c5d0" stroke-width="3" transform="rotate(72)"/>
+        <path d="M0 0 C 34 -6 66 -38 70 -104 C 34 -84 8 -44 0 0 Z" fill="#cfd9e2" stroke="#b9c5d0" stroke-width="3" transform="rotate(144)"/>
+        <path d="M0 0 C 34 -6 66 -38 70 -104 C 34 -84 8 -44 0 0 Z" fill="#cfd9e2" stroke="#b9c5d0" stroke-width="3" transform="rotate(216)"/>
+        <path d="M0 0 C 34 -6 66 -38 70 -104 C 34 -84 8 -44 0 0 Z" fill="#cfd9e2" stroke="#b9c5d0" stroke-width="3" transform="rotate(288)"/>
+      </g>
+      <circle r="34" fill="#2b3a4a"/>
+      <circle r="13" fill="#8b98a5"/>
+      <g fill="#8b98a5">
+        <circle cx="0" cy="-210" r="7"/><circle cx="0" cy="210" r="7"/>
+        <circle cx="-210" cy="0" r="7"/><circle cx="210" cy="0" r="7"/>
+      </g>
+      <g class="airflow" fill="none" stroke="#8b98a5" stroke-width="5" stroke-linecap="round" opacity="0">
+        <path d="M206 -74 q30 74 0 148" opacity=".75"/>
+        <path d="M244 -44 q20 44 0 88" opacity=".45"/>
+      </g>
+      </g>
+      
+    </g>
+
+    <g id="fan-readout">
+      <text x="1148" y="230" font-size="40" fill="#7b8794" text-anchor="end">CONSUMO ACTUAL (A)</text>
+
+      <g id="fan-ring">
+        <circle cx="894" cy="428" r="130" fill="none" stroke="#e6ebf0" stroke-width="16"/>
+        <circle id="fan-ring-fill" class="ring" cx="894" cy="428" r="130" fill="none"
+                stroke-width="16" stroke-linecap="round" transform="rotate(-90 894 428)"
+                stroke-dasharray="816.8" stroke-dashoffset="816.8"/>
+        <circle class="ring-glow" cx="894" cy="428" r="142" fill="none" stroke-width="10"/>
+      </g>
+
+      <text id="fan-value" data-field="value" x="894" y="420" font-size="72" font-weight="650"
+            fill="#16212d" text-anchor="middle">N/D</text>
+      <text id="fan-remaining" data-field="remaining" x="894" y="486" font-size="44"
+            fill="#5b6b7d" text-anchor="middle">—</text>
+
+      <text id="fan-range" data-field="range" x="894" y="612" font-size="44" fill="#5b6b7d"
+            text-anchor="middle">RANGO —</text>
+      <text id="fan-last" data-field="last" x="894" y="674" font-size="40" fill="#5b6b7d"
+            text-anchor="middle">ÚLTIMO — · —</text>
+      <text id="fan-duration" data-field="duration" x="894" y="722" font-size="40" fill="#5b6b7d"
+            text-anchor="middle">DURACIÓN —</text>
+      <text id="fan-msg" data-field="msg" x="894" y="792" font-size="40" fill="#61707f"
+            text-anchor="middle">—</text>
+      <text id="fan-msg2" data-field="msg2" x="894" y="840" font-size="40" fill="#61707f"
+            text-anchor="middle"></text>
+    </g>
+  </g>
+</svg>

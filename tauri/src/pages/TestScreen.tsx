@@ -4,6 +4,9 @@ import { Gauge } from '../components/Gauge';
 import { SplitLayout } from '../components/SplitLayout';
 import { PageHeader } from '../components/PageHeader';
 import { SafetyNote } from '../components/SafetyNote';
+import { HipotStatus } from '../components/instruments/HipotStatus';
+import { DeviceCards } from '../components/devices/DeviceCards';
+import { mapHipotStatus } from '../hardware/statusModels';
 import { useDevices } from '../hooks/useDevices';
 
 export function TestScreen({ phase, recipe, values, limits, onStop, hardwareReady = true, aborting = false }: {
@@ -19,6 +22,13 @@ export function TestScreen({ phase, recipe, values, limits, onStop, hardwareRead
   const devices = useDevices();
   const plc = devices.data.plc ?? {};
   const hipot = devices.data.hipot ?? {};
+  const panelHipot = mapHipotStatus(
+    hipot,
+    devices.data.hipot_live ?? {},
+    null,
+    phase === 'HIPOT_RUNNING',
+    phase,
+  );
 
   useEffect(() => {
     const id = setInterval(() => setSecs(s => s + 1), 1000);
@@ -120,6 +130,22 @@ export function TestScreen({ phase, recipe, values, limits, onStop, hardwareRead
           <span className={`pill ${!isPlc ? 'warn' : 'on'}`}>Hipot {!isPlc ? 'midiendo' : 'completada'}</span>
         </div>
       </div>
+
+      {isPlc ? (
+        <div style={{ marginBottom: 16 }}>
+          <DeviceCards
+            values={values}
+            limits={limits}
+            components={recipe?.components ?? []}
+            plcConnected={plc.connected === true}
+            phase="PLC_RUNNING"
+          />
+        </div>
+      ) : (
+        <div className="card" style={{ marginBottom: 16, padding: 8 }}>
+          <HipotStatus data={panelHipot} />
+        </div>
+      )}
 
       {gauges.length ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 12 }}>

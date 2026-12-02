@@ -7,6 +7,7 @@ import { PageHeader } from '../components/PageHeader';
 import { SafetyNote } from '../components/SafetyNote';
 import { LiveHardwarePanel } from '../components/LiveHardwarePanel';
 import { AppVariableMap } from '../components/AppVariableMap';
+import { DeviceCards } from '../components/devices/DeviceCards';
 import { askConfirm } from '../components/Feedback';
 import { useDevices } from '../hooks/useDevices';
 
@@ -307,6 +308,18 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
         />
 
         {err && <div className="alert">{err}</div>}
+
+        <DeviceCards
+          values={values}
+          limits={Object.fromEntries(items.map(c => [c.name, { min: c.min, max: c.max }]))}
+          components={items}
+          plcConnected={devices.data.plc?.connected === true}
+          phase="MANUAL"
+          active={active}
+          remaining={remaining}
+          seconds={testSeconds}
+          lastResults={lastResults}
+        />
 
         <div className="card" style={{ marginBottom: 12, borderLeft: '4px solid var(--accent)' }}>
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>

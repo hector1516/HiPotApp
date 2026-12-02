@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  light-card.svg — HiPotApp · tarjeta LIGHT
+  Canvas 1200 × 900, fondo transparente, sin raster.
+  data-state: offline | idle | testing | pass | fail | disabled | unknown
+  data-energized: on | off (solo testing con enabled)
+-->
+<svg xmlns="http://www.w3.org/2000/svg" id="card-light" viewBox="0 0 1200 900" width="1200" height="900"
+     role="img" aria-labelledby="light-title light-desc"
+     data-state="unknown" data-energized="off">
+  <title id="light-title">LIGHT · Q0.6 · K4</title>
+  <desc id="light-desc">Consumo de LIGHT: valor actual, rango de receta, cuenta regresiva y último valor.</desc>
+
+  <defs>
+    <style><![CDATA[
+      #card-light{
+        --state:#8b98a5; --out:#c3ccd6;
+        --ink:#16212d; --muted:#5b6b7d;
+      }
+      #card-light text{
+        font-family:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;
+        font-variant-numeric:tabular-nums;
+      }
+      #card-light .mono{font-family:"Cascadia Mono","Consolas",ui-monospace,monospace}
+
+      #card-light[data-state="idle"]{ --state:#1e40af }
+      #card-light[data-state="testing"]{ --state:#b7790f }
+      #card-light[data-state="pass"]{ --state:#166534 }
+      #card-light[data-state="fail"]{ --state:#991b1b }
+      #card-light[data-state="offline"]{ --state:#6b7a89 }
+      #card-light[data-state="disabled"]{ --state:#8b98a5 }
+      #card-light[data-state="unknown"]{ --state:#8b98a5 }
+
+      #card-light[data-energized="on"]{ --out:#b7790f }
+
+      #card-light .state-dot{ fill:var(--state) }
+      #card-light .out-dot{ fill:var(--out) }
+      #card-light .ring{ stroke:var(--state) }
+      #card-light .ring-glow{ stroke:var(--state) }
+      #card-light .pill{ stroke:#d5dee7 }
+      #card-light #light-state .pill{ stroke:var(--state) }
+      #card-light .gauge{ stroke:var(--state) }
+      #card-light .bd-dot{ fill:#c3ccd6 }
+      #card-light .bd.on .bd-dot{ fill:var(--state) }
+      #card-light .bd.on text{ fill:#16212d }
+
+      #card-light[data-state="disabled"] #light-body{ opacity:.5 }
+      #card-light[data-state="offline"] #light-art{ opacity:.72 }
+
+      #card-light[data-state="testing"][data-energized="on"] .out-dot,
+      #card-light[data-state="testing"][data-energized="on"] .state-dot{
+        animation:light-pulse 1.8s cubic-bezier(.22,1,.36,1) infinite }
+      #card-light[data-state="testing"] .gauge{ animation:light-pulse 1.8s cubic-bezier(.22,1,.36,1) infinite }
+
+      #card-light[data-state="testing"] #light-rotor{ animation:light-spin 12s linear infinite }
+      #card-light[data-state="testing"] .airflow{ opacity:.22 }
+      #card-light[data-state="testing"] .light-glow{ opacity:.42 }
+      #card-light[data-state="testing"] .light-halo{ opacity:.12 }
+      #card-light[data-state="testing"] .heater{ opacity:.85 }
+
+      #card-light .ring-glow{ opacity:0 }
+      #card-light[data-state="pass"] .ring-glow{
+        animation:light-bloom 2.4s cubic-bezier(.22,1,.36,1) 1 both }
+      #card-light[data-state="fail"] .ring-glow{
+        animation:light-fail 1.5s cubic-bezier(.22,1,.36,1) infinite }
+
+      #light-rotor{ transform-box:fill-box; transform-origin:center }
+
+      @keyframes light-spin{ to{ rotate:360deg } }
+      @keyframes light-pulse{ 0%,100%{opacity:.4} 50%{opacity:1} }
+      @keyframes light-bloom{ 0%{opacity:.75} 40%{opacity:.2} 100%{opacity:0} }
+      @keyframes light-fail{
+        0%,100%{opacity:0} 8%{opacity:.85} 22%{opacity:0} 52%{opacity:.45} 70%{opacity:0}
+      }
+
+      @media (prefers-reduced-motion: reduce){
+        #card-light *{ animation:none !important; transition:none !important }
+        #card-light .ring-glow{ opacity:0 }
+      }
+    ]]></style>
+  </defs>
+
+  <g id="light-body">
+    <rect x="24" y="24" width="1152" height="852" rx="28" fill="#ffffff" stroke="#d5dee7" stroke-width="3"/>
+
+    <text id="light-label" data-field="label" x="56" y="112" font-size="56" font-weight="650" fill="#16212d">LIGHT</text>
+
+    <g id="light-out">
+      <rect class="pill" x="340" y="58" width="360" height="72" rx="36" fill="#f4f7fa" stroke="#d5dee7" stroke-width="2"/>
+      <circle class="out-dot" cx="376" cy="94" r="11"/>
+      <text id="light-out-code" data-field="out" x="404" y="110" font-size="44" fill="#46586a" class="mono">Q0.6 · K4</text>
+    </g>
+
+    <g id="light-state">
+      <rect class="pill" x="748" y="58" width="400" height="72" rx="36" fill="#f4f7fa" stroke="#d5dee7" stroke-width="2"/>
+      <circle class="state-dot" cx="788" cy="94" r="12"/>
+      <text id="light-state-text" data-field="state-text" x="818" y="110" font-size="44" font-weight="600" fill="#16212d">SIN LECTURA</text>
+    </g>
+
+    <g id="light-art">
+      <rect x="56" y="180" width="544" height="620" rx="24" fill="#f7f9fb" stroke="#e2e9f0" stroke-width="2"/>
+      <g transform="translate(328,486) scale(1.2)">
+      <path d="M0 -240 V-186" stroke="#b9c5d0" stroke-width="8" stroke-linecap="round"/>
+      <rect x="-34" y="-190" width="68" height="44" rx="10" fill="#e7ecf1" stroke="#b9c5d0" stroke-width="3"/>
+      <rect x="-196" y="-140" width="392" height="124" rx="16" fill="#e7ecf1" stroke="#b9c5d0" stroke-width="3"/>
+      <rect x="-166" y="-104" width="332" height="54" rx="9" fill="#e9eef2" stroke="#c9d4de" stroke-width="2"/>
+      <rect class="light-glow" x="-166" y="-104" width="332" height="54" rx="9" fill="#e0a13a" opacity="0"/>
+      <ellipse class="light-halo" cx="0" cy="-20" rx="182" ry="46" fill="#e0a13a" opacity="0"/>
+      </g>
+      
+    </g>
+
+    <g id="light-readout">
+      <text x="1148" y="230" font-size="40" fill="#7b8794" text-anchor="end">CONSUMO ACTUAL (A)</text>
+
+      <g id="light-ring">
+        <circle cx="894" cy="428" r="130" fill="none" stroke="#e6ebf0" stroke-width="16"/>
+        <circle id="light-ring-fill" class="ring" cx="894" cy="428" r="130" fill="none"
+                stroke-width="16" stroke-linecap="round" transform="rotate(-90 894 428)"
+                stroke-dasharray="816.8" stroke-dashoffset="816.8"/>
+        <circle class="ring-glow" cx="894" cy="428" r="142" fill="none" stroke-width="10"/>
+      </g>
+
+      <text id="light-value" data-field="value" x="894" y="420" font-size="72" font-weight="650"
+            fill="#16212d" text-anchor="middle">N/D</text>
+      <text id="light-remaining" data-field="remaining" x="894" y="486" font-size="44"
+            fill="#5b6b7d" text-anchor="middle">—</text>
+
+      <text id="light-range" data-field="range" x="894" y="612" font-size="44" fill="#5b6b7d"
+            text-anchor="middle">RANGO —</text>
+      <text id="light-last" data-field="last" x="894" y="674" font-size="40" fill="#5b6b7d"
+            text-anchor="middle">ÚLTIMO — · —</text>
+      <text id="light-duration" data-field="duration" x="894" y="722" font-size="40" fill="#5b6b7d"
+            text-anchor="middle">DURACIÓN —</text>
+      <text id="light-msg" data-field="msg" x="894" y="792" font-size="40" fill="#61707f"
+            text-anchor="middle">—</text>
+      <text id="light-msg2" data-field="msg2" x="894" y="840" font-size="40" fill="#61707f"
+            text-anchor="middle"></text>
+    </g>
+  </g>
+</svg>
