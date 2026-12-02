@@ -1439,7 +1439,8 @@ function DbTab() {
           <button className="btn primary" onClick={async () => {
             try {
               const driver = 'ODBC Driver 17 for SQL Server';
-              const server = cfg.sql_server || '192.168.1.200';
+              const server = cfg.sql_server || '';
+              if (!server.trim()) { setLog('Servidor remoto no configurado. La app sigue en modo local.'); return; }
               const db = cfg.sql_database || 'HiPotDB_Central';
               const user = cfg.sql_user || '';
               const pwd = cfg.sql_password || '';
@@ -1664,7 +1665,7 @@ function SystemTab() {
   const [estopBit, setEstopBit] = useState('0');
   const remoteConnStr = () => {
     const driver = 'ODBC Driver 17 for SQL Server';
-    const server = cfg?.sql_server || '192.168.1.200';
+    const server = cfg?.sql_server || '';
     const db = cfg?.sql_database || 'HiPotDB_Central';
     const user = cfg?.sql_user || '';
     const pwd = cfg?.sql_password || '';
@@ -1872,7 +1873,10 @@ function SystemTab() {
         </div>
       </div>
       <div className="card" style={{ marginBottom: 10 }}>
-        <h3>Base de datos remota (SQL Server)</h3>
+        <h3>Base de datos remota (SQL Server, opcional)</h3>
+        <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
+          Déjala vacía para trabajar solo en modo local. Si configuras un servidor, la app lo prueba al iniciar durante 3 segundos y no bloquea el arranque si no responde.
+        </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
           <div>
             <label style={{ fontSize: 12, color: 'var(--text-2)' }}>Servidor</label>
@@ -1897,6 +1901,12 @@ function SystemTab() {
             ['sql_server', 'sql_database', 'sql_user', 'sql_password'].forEach(k => { if (cfg[k] !== undefined) vals[k] = cfg[k]; });
             try { await invoke('set_config', { values: vals }); notify('Guardado', 'ok'); } catch (e: any) { notify('Error: ' + (e?.message || e), 'error'); }
           }}>Guardar</button>
+          <button className="btn" onClick={async () => {
+            try {
+              const r = await invoke<any>('remote_probe', { remoteConnStr: remoteConnStr() });
+              notify(r.online ? 'Servidor remoto conectado' : `Modo local: ${r.message || 'remoto no disponible'}`, r.online ? 'ok' : 'warn');
+            } catch (e: any) { notify('Error: ' + (e?.message || e), 'error'); }
+          }}>Probar remoto</button>
           <button className="btn ghost" onClick={async () => {
             try {
               const r = await invoke<any>('audit_ensure_tables', { connStr: remoteConnStr() });

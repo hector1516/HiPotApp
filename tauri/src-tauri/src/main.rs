@@ -18,9 +18,35 @@ use std::sync::{Mutex, OnceLock};
 
 static CONFIG_CACHE: OnceLock<Mutex<serde_json::Value>> = OnceLock::new();
 static TEST_RUNNING: AtomicBool = AtomicBool::new(false);
+static BOOT_STARTED: OnceLock<std::time::Instant> = OnceLock::new();
 // Sesión admin en backend. Se abre con auth_login de un usuario admin y
 // permite que los comandos que la UI llama sin `user` sigan protegidos.
 static ADMIN_SESSION: Mutex<Option<String>> = Mutex::new(None);
+static REMOTE_STATUS: OnceLock<Mutex<serde_json::Value>> = OnceLock::new();
+
+fn remote_status_slot() -> &'static Mutex<serde_json::Value> {
+    REMOTE_STATUS.get_or_init(|| {
+        Mutex::new(serde_json::json!({
+            "online": false,
+            "state": "checking",
+            "message": "Verificando servidor remoto",
+            "checked_at": null
+        }))
+    })
+}
+
+fn set_remote_status(value: serde_json::Value) {
+    if let Ok(mut guard) = remote_status_slot().lock() {
+        *guard = value;
+    }
+}
+
+fn remote_status() -> serde_json::Value {
+    remote_status_slot()
+        .lock()
+        .map(|guard| guard.clone())
+        .unwrap_or_else(|_| serde_json::json!({ "online": false, "state": "error" }))
+}
 
 const SENSITIVE_CONFIG_KEYS: &[&str] = &[
     "sql_password",
@@ -133,6 +159,154 @@ fn reload_config_from_db() {
     }
 }
 
+fn service_state(name: &str) -> serde_json::Value {
+    let output = std::process::Command::new("sc.exe").args(["query", name]).output();
+    match output {
+        Ok(out) if out.status.success() => {
+            let text = String::from_utf8_lossy(&out.stdout).to_uppercase();
+            let state = if text.contains("START_PENDING") {
+                "START_PENDING"
+            } else if text.contains("STOP_PENDING") {
+                "STOP_PENDING"
+            } else if text.contains("CONTINUE_PENDING") {
+                "CONTINUE_PENDING"
+            } else if text.contains("PAUSE_PENDING") {
+                "PAUSE_PENDING"
+            } else if text.contains("RUNNING") {
+                "RUNNING"
+            } else if text.contains("PAUSED") {
+                "PAUSED"
+            } else if text.contains("STOPPED") {
+                "STOPPED"
+            } else {
+                "UNKNOWN"
+            };
+            serde_json::json!({ "name": name, "state": state, "available": true })
+        }
+        _ => serde_json::json!({ "name": name, "state": "NOT_FOUND", "available": false }),
+    }
+}
+
+fn sql_service_name() -> String {
+    let cfg = db::odbc_local::config();
+    let instance = cfg.server.split('\\').nth(1).unwrap_or("").trim();
+    if instance.is_empty() || instance.eq_ignore_ascii_case("(local)") {
+        "MSSQLSERVER".to_string()
+    } else {
+        format!("MSSQL${}", instance)
+    }
+}
+
+fn remote_connection_string(config: &serde_json::Value) -> Option<String> {
+    let server = config_text(config, "sql_server");
+    if server.trim().is_empty() {
+        return None;
+    }
+    let database = {
+        let value = config_text(config, "sql_database");
+        if value.trim().is_empty() { "HiPotDB_Central".to_string() } else { value }
+    };
+    let user = config_text(config, "sql_user");
+    let password = config_text(config, "sql_password");
+    let driver = "ODBC Driver 17 for SQL Server";
+    let base = if user.trim().is_empty() {
+        format!("Driver={{{}}};Server={};Database={};Trusted_Connection=yes;", driver, server, database)
+    } else {
+        format!("Driver={{{}}};Server={};Database={};Uid={};Pwd={};", driver, server, database, user, password)
+    };
+    Some(inject_saved_sql_password(&base))
+}
+
+#[tauri::command]
+fn remote_probe(remote_conn_str: Option<String>) -> serde_json::Value {
+    use odbc_api::{ConnectionOptions, Environment};
+    let config = get_config();
+    let saved_server = config_text(&config, "sql_server");
+    let provided_conn_str = remote_conn_str.filter(|s| !s.trim().is_empty());
+    if saved_server.trim().is_empty() && provided_conn_str.is_none() {
+        let value = serde_json::json!({
+            "online": false,
+            "state": "disabled",
+            "message": "Sin servidor remoto configurado; modo local",
+            "server": "",
+            "checked_at": chrono::Local::now().format("%H:%M:%S").to_string()
+        });
+        set_remote_status(value.clone());
+        return value;
+    }
+    let server = if saved_server.trim().is_empty() {
+        "(manual)".to_string()
+    } else {
+        saved_server
+    };
+    let conn_str = provided_conn_str
+        .unwrap_or_else(|| remote_connection_string(&config).unwrap_or_default());
+    if conn_str.trim().is_empty() {
+        let value = serde_json::json!({
+            "online": false,
+            "state": "error",
+            "message": "Cadena de conexión remota vacía",
+            "server": server,
+            "checked_at": chrono::Local::now().format("%H:%M:%S").to_string()
+        });
+        set_remote_status(value.clone());
+        return value;
+    }
+    let result = (|| -> Result<(), String> {
+        let env = Environment::new().map_err(|e| format!("ODBC: {}", e))?;
+        let options = ConnectionOptions {
+            login_timeout_sec: Some(3),
+            ..Default::default()
+        };
+        let mut conn = env
+            .connect_with_connection_string(&conn_str, options)
+            .map_err(|e| format!("Conexión remota: {}", e))?;
+        conn.execute("SELECT 1", (), None)
+            .map_err(|e| format!("Consulta remota: {}", e))?;
+        Ok(())
+    })();
+    let value = match result {
+        Ok(()) => serde_json::json!({
+            "online": true,
+            "state": "online",
+            "message": "Servidor remoto conectado",
+            "server": server,
+            "checked_at": chrono::Local::now().format("%H:%M:%S").to_string()
+        }),
+        Err(error) => serde_json::json!({
+            "online": false,
+            "state": "offline",
+            "message": "Servidor remoto no disponible; modo local",
+            "server": server,
+            "error": error,
+            "checked_at": chrono::Local::now().format("%H:%M:%S").to_string()
+        }),
+    };
+    set_remote_status(value.clone());
+    value
+}
+
+#[tauri::command]
+fn boot_status() -> serde_json::Value {
+    let started = BOOT_STARTED.get_or_init(std::time::Instant::now);
+    let local = db::odbc_local::config();
+    let service = sql_service_name();
+    let db_ready = db::is_ready();
+    let db_error = db::last_error();
+    serde_json::json!({
+        "elapsed_ms": started.elapsed().as_millis() as u64,
+        "db_ready": db_ready,
+        "db_initializing": !db_ready && db_error.is_none(),
+        "db_error": db_error,
+        "local_instance": local.server,
+        "local_database": local.name,
+        "sql_service": service_state(&service),
+        "sql_browser": service_state("SQLBrowser"),
+        "remote": remote_status(),
+        "timestamp": chrono::Local::now().format("%H:%M:%S").to_string()
+    })
+}
+
 #[tauri::command]
 fn app_health() -> serde_json::Value {
     let db_ready = db::is_ready();
@@ -151,6 +325,7 @@ fn app_health() -> serde_json::Value {
         "db_ready": db_ready,
         "db_initializing": !db_ready && db_error.is_none(),
         "db_error": db_error,
+        "remote": remote_status(),
         "plc_configured": !plc_ip.is_empty(),
         "version": env!("CARGO_PKG_VERSION"),
         "timestamp": std::time::SystemTime::now()
@@ -216,7 +391,22 @@ fn set_config(values: serde_json::Value, user: Option<String>) -> String {
     if let Err(e) = require_admin_optional(user.as_deref()) {
         return format!("error: {}", e);
     }
-    persist_config(values)
+    let remote_changed = values
+        .as_object()
+        .map(|obj| {
+            obj.contains_key("sql_server")
+                || obj.contains_key("sql_database")
+                || obj.contains_key("sql_user")
+                || obj.contains_key("sql_password")
+        })
+        .unwrap_or(false);
+    let result = persist_config(values);
+    if remote_changed {
+        std::thread::spawn(|| {
+            let _ = remote_probe(None);
+        });
+    }
+    result
 }
 
 #[tauri::command]
@@ -2982,6 +3172,8 @@ fn main() {
             get_config,
             set_config,
             app_health,
+            boot_status,
+            remote_probe,
             db_retry,
             show_touch_keyboard,
             plc_status,
@@ -3090,11 +3282,15 @@ fn main() {
             canvas_to_zpl
         ])
         .setup(|app| {
+            let _ = BOOT_STARTED.set(std::time::Instant::now());
             // Credenciales/instancia local por defecto y migración de Windows auth vacía.
             db::odbc_local::ensure_default_config_file();
             // La BD se inicializa en segundo plano. Nunca bloquea el hilo principal
             // ni el splash: si SQL Express tarda o no está, la UI sigue respondiendo.
             initialize_db_in_background();
+            // El servidor remoto es opcional: se prueba en segundo plano y nunca
+            // bloquea ni impide usar la app en modo local.
+            std::thread::spawn(|| { let _ = remote_probe(None); });
             // Auto-sync loop: intervalo configurable (sync_interval_minutes)
             std::thread::spawn(move || {
                 loop {
@@ -3106,6 +3302,10 @@ fn main() {
                         .unwrap_or(5)
                         .clamp(1, 1440);
                     std::thread::sleep(std::time::Duration::from_secs(minutes * 60));
+                    let probe = remote_probe(None);
+                    if probe.get("online").and_then(|v| v.as_bool()) != Some(true) {
+                        continue;
+                    }
                     let server = cfg.get("sql_server").and_then(|v| v.as_str()).unwrap_or("");
                     if !server.is_empty() {
                         let db_name = cfg.get("sql_database").and_then(|v| v.as_str()).unwrap_or("HiPotDB_Central");
@@ -3117,6 +3317,7 @@ fn main() {
                         } else {
                             format!("Driver={{{}}};Server={};Database={};Uid={};Pwd={};", driver, server, db_name, user, pwd)
                         };
+                        let conn_str = inject_saved_sql_password(&conn_str);
                         let _ = db::repo::sync_pending(&conn_str);
                     }
                 }

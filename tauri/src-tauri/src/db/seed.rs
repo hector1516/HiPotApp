@@ -62,10 +62,10 @@ pub const DEFAULT_CONFIGS: &[(&str, &str)] = &[
     ("db_local_name", "HiPotDB"),
     ("db_local_user", ""),
     ("db_local_password", ""),
-    // BD remota
-    ("db_remote_server", "192.168.1.200"),
+    // BD remota (opcional: vacío = solo modo local)
+    ("db_remote_server", ""),
     ("db_remote_name", "HiPotDB_Central"),
-    ("sql_server", "192.168.1.200"),
+    ("sql_server", ""),
     ("sql_database", "HiPotDB_Central"),
     ("sql_user", ""),
     ("sql_password", ""),

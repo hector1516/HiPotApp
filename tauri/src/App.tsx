@@ -17,6 +17,7 @@ import { DbSetupDialog } from './components/DbSetupDialog';
 import { FeedbackHost } from './components/Feedback';
 import { EmergencyStopOverlay } from './components/EmergencyStopOverlay';
 import { EquipmentStatus } from './components/EquipmentStatus';
+import { BootGate } from './components/BootGate';
 import { useDevices } from './hooks/useDevices';
 import VirtualKeyboard from './components/VirtualKeyboard';
 import { Phase } from './styles/theme';
@@ -64,6 +65,7 @@ export default function App() {
   const [health, setHealth] = useState<boolean>(false);
   const [dbError, setDbError] = useState<string | null>(null);
   const [dbInitializing, setDbInitializing] = useState<boolean>(true);
+  const [remote, setRemote] = useState<any>({ online: false, state: 'checking', message: 'Verificando servidor remoto' });
   const [showDbSetup, setShowDbSetup] = useState(false);
   const [elapsed, setElapsed] = useState('0:00');
   const [holdSeconds, setHoldSeconds] = useState(10);
@@ -165,6 +167,7 @@ export default function App() {
         setHealth(!!r?.db_ready);
         setDbError(r?.db_error ?? null);
         setDbInitializing(!!r?.db_initializing);
+        if (r?.remote) setRemote(r.remote);
       } catch (e: any) {
         if (!mounted) return;
         setHealth(false);
@@ -509,6 +512,7 @@ export default function App() {
         )}
       </AnimatePresence>
       <VirtualKeyboard visible={kbVisible} layout={kbLayout} onClose={() => setKbVisible(false)} />
+      {!health && <BootGate onConfigure={() => setShowDbSetup(true)} />}
 
       <header className="app-topbar">
         <div className="app-brand">
@@ -525,6 +529,13 @@ export default function App() {
         <span className="rail-status" style={{ fontSize: 12, color: health ? '#86efac' : '#fca5a5' }}>
           <span className={`dot ${health ? 'ok' : 'bad'}`} />
           {health ? 'Sistema OK' : dbInitializing ? 'Conectando BD…' : 'BD sin conexión'}
+        </span>
+        <span
+          className={`pill ${remote?.online ? 'on' : 'dark'}`}
+          style={{ fontSize: 11 }}
+          title={remote?.error || remote?.message || 'Servidor remoto opcional'}
+        >
+          {remote?.online ? 'Remoto' : remote?.state === 'checking' ? 'Remoto…' : 'Local'}
         </span>
         <span className={`pill ${estop.connected ? 'on' : 'off'}`} style={{ fontSize: 11 }} title="Estado de conexión del PLC">
           PLC {plcStatusLabel}
