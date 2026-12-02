@@ -8,7 +8,7 @@ import { SafetyNote } from '../components/SafetyNote';
 import { LiveHardwarePanel } from '../components/LiveHardwarePanel';
 import { AppVariableMap } from '../components/AppVariableMap';
 import { DeviceCards } from '../components/devices/DeviceCards';
-import { askConfirm } from '../components/Feedback';
+import { HoldButton } from '../components/HoldButton';
 import { useDevices } from '../hooks/useDevices';
 
 type PendingAction = 'START' | 'STOP' | null;
@@ -20,6 +20,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const [active, setActive] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, number>>({});
   const [testSeconds, setTestSeconds] = useState(20);
+  const [durationDraft, setDurationDraft] = useState('20');
   const [remaining, setRemaining] = useState(0);
   const [lastResults, setLastResults] = useState<Record<string, { value: number | null; raw?: number; at: string; seconds: number }>>({});
   const [hipot, setHipot] = useState<{ raw: string; parsed: any } | null>(null);
@@ -37,6 +38,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const [outBusy, setOutBusy] = useState<string | null>(null);
   const [batchMode, setBatchMode] = useState<'sequence' | 'all' | null>(null);
   const [batchRemaining, setBatchRemaining] = useState(0);
+  const [batchTotal, setBatchTotal] = useState(0);
   const [batchDeadline, setBatchDeadline] = useState<number | null>(null);
   const cancelBatchRef = useRef(false);
   const devices = useDevices();
@@ -89,7 +91,6 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   }, []);
 
   const manualOutput = async (key: string, value: boolean) => {
-    if (value && !await askConfirm(`¿Energizar ${key}? Verifique que el área esté despejada.`)) return;
     setOutBusy(key);
     setErr('');
     try {
@@ -135,6 +136,9 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   };
 
   const plcOutputs = (devices.data.plc?.outputs ?? {}) as Record<string, boolean>;
+  const batchProgress = batchTotal > 0
+    ? Math.min(100, Math.max(0, ((batchTotal - batchRemaining) / batchTotal) * 100))
+    : 0;
 
   useEffect(() => {
     invoke('plc_set_mode', { mode: 2 }).catch(() => {});
@@ -188,20 +192,42 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const lastHipotResult = selectedHipotDevice ? lastHipot[selectedHipotDevice] : undefined;
 
   const writeOutput = async (key: string, value: boolean) => {
-    const r = await invoke<any>('plc_manual_output', { key, value });
-    if (r?.error) throw new Error(r.error);
+    let lastWarning = '';
+    // Un solo ACK del PLC no basta: el estado puede ser viejo o la escritura Q
+    // puede haber fallado. Confirmar por lectura antes de seguir energizando.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = await invoke<any>('plc_manual_output', { key, value });
+      if (r?.error) throw new Error(r.error);
+      if (r?.warning) lastWarning = String(r.warning);
+      const q = String(r?.q ?? outputMap[key] ?? '');
+      if (!q) return;
+      let confirmed = false;
+      for (let poll = 0; poll < 4; poll++) {
+        await new Promise(res => setTimeout(res, 120));
+        const io = await invoke<any>('plc_io_status');
+        if (io?.outputs?.[q] === value) {
+          confirmed = true;
+          break;
+        }
+      }
+      if (confirmed) return;
+    }
+    throw new Error(
+      `PLC no confirmó ${key} = ${value ? 'ON' : 'OFF'}${lastWarning ? ` · ${lastWarning}` : ''}`
+    );
   };
 
   const outputKeyFor = (name: string) => name.toUpperCase() === 'DEFROST' ? 'HEATERS' : name.toUpperCase();
   const fmtAmps = (value: number | null | undefined) =>
     value == null || !Number.isFinite(value) ? 'N/D' : `${value.toFixed(3)} A`;
 
-  const testOne = async (name: string, max: number, shouldStop?: () => boolean) => {
-    if (active) return;
+  const testOne = async (name: string, max: number, shouldStop?: () => boolean): Promise<boolean> => {
+    if (active) return false;
     if (estopActive) {
       setErr('Paro de emergencia activo. Libere el botón físico antes de probar.');
-      return;
+      return false;
     }
+    let ok = false;
     const total = Math.max(1, Math.floor(Number(testSeconds) || 20));
     setActive(name); setErr(''); setRemaining(total);
     setValues(prev => {
@@ -238,8 +264,9 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
         if (typeof raw === 'number') lastRaw = raw;
       }
       await devices.refresh();
+      ok = true;
     } catch (e: any) {
-      setErr(String(e?.message ?? e));
+      setErr(`${name}: ${String(e?.message ?? e)}`);
     } finally {
       try { await writeOutput(outputKey, false); } catch {}
       try { await writeOutput(rangeKey, false); } catch {}
@@ -252,6 +279,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       setRemaining(0);
       setActive(null);
     }
+    return ok;
   };
 
   const runSequence = async () => {
@@ -262,26 +290,35 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     }
     const each = Math.max(1, Math.floor(Number(testSeconds) || 20));
     const total = enabledItems.length * each;
-    if (!await askConfirm(
-      `Probar ${enabledItems.length} dispositivos en secuencia, ${each} s cada uno (${total} s total). ` +
-      'Verifique que el área esté despejada.'
-    )) return;
     cancelBatchRef.current = false;
     setErr('');
     setBatchMode('sequence');
+    setBatchTotal(total);
     setBatchDeadline(Date.now() + total * 1000);
+    let failed = false;
     try {
       for (const component of enabledItems) {
         if (cancelBatchRef.current) break;
-        await testOne(component.name, component.max, () => cancelBatchRef.current);
+        const ok = await testOne(component.name, component.max, () => cancelBatchRef.current);
+        if (!ok) {
+          failed = true;
+          break;
+        }
       }
     } finally {
       setBatchMode(null);
       setBatchDeadline(null);
       setBatchRemaining(0);
-      await allOutputsOff();
+      setBatchTotal(0);
+      // No usar allOutputsOff aquí: borraría el error que causó el paro.
+      try { await invoke('plc_manual_all_off'); } catch {}
+      await devices.refresh().catch(() => {});
     }
-    if (cancelBatchRef.current) setErr('Secuencia detenida. Salidas apagadas.');
+    if (cancelBatchRef.current) {
+      setErr('Secuencia detenida. Salidas apagadas.');
+    } else if (failed) {
+      setErr(prev => prev || 'Secuencia detenida por un error de salida.');
+    }
   };
 
   const runAll = async () => {
@@ -291,10 +328,6 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       return;
     }
     const total = Math.max(1, Math.floor(Number(testSeconds) || 20));
-    if (!await askConfirm(
-      `Encender ${enabledItems.length} dispositivos al mismo tiempo durante ${total} s con rango 20 A. ` +
-      'Solo el dispositivo del canal de 20 A tendrá lectura válida. Verifique que el área esté despejada.'
-    )) return;
     const outputKeys = enabledItems.map(c => outputKeyFor(c.name));
     const measured = enabledItems.find(c => c.name.toUpperCase() === 'DEFROST');
     const voltageKey = voltage < 150 ? 'KM2_120' : 'KM1_220';
@@ -304,6 +337,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     cancelBatchRef.current = false;
     setErr('');
     setBatchMode('all');
+    setBatchTotal(total);
     setBatchDeadline(Date.now() + total * 1000);
     setValues(prev => {
       const next = { ...prev };
@@ -353,6 +387,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       setBatchMode(null);
       setBatchDeadline(null);
       setBatchRemaining(0);
+      setBatchTotal(0);
     }
     if (cancelBatchRef.current) setErr('Prueba detenida. Salidas apagadas.');
   };
@@ -648,7 +683,13 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                       <td><span className={`pill ${on ? 'on' : 'off'}`}>{on ? 'ENERGIZADA' : 'APAGADA'}</span></td>
                       <td>
                         <div className="row" style={{ gap: 4 }}>
-                          <button type="button" className="btn sm accent" disabled={busy || on} onClick={() => manualOutput(meta.key, true)}>ON</button>
+                          <HoldButton
+                            className="btn sm accent"
+                            disabled={busy || on}
+                            holdMs={1500}
+                            title="Mantenga presionado para energizar"
+                            onConfirm={() => manualOutput(meta.key, true)}
+                          >ON</HoldButton>
                           <button type="button" className="btn sm" disabled={busy || !on} onClick={() => manualOutput(meta.key, false)}>OFF</button>
                         </div>
                       </td>
@@ -723,30 +764,48 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
           <div className="row" style={{ alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
             <div className="field" style={{ flex: '0 1 180px' }}>
               <label>Duración de prueba manual (s)</label>
-              <input className="input" inputMode="numeric" value={testSeconds} disabled={!!batchMode}
-                onChange={e => setTestSeconds(Math.max(1, Math.min(3600, Number(e.target.value) || 20)))} />
+              <input
+                className="input"
+                inputMode="numeric"
+                value={durationDraft}
+                disabled={!!batchMode}
+                onChange={e => {
+                  const raw = e.target.value.replace(/[^0-9]/g, '');
+                  setDurationDraft(raw);
+                  if (raw !== '') {
+                    setTestSeconds(Math.max(1, Math.min(3600, Number(raw) || 1)));
+                  }
+                }}
+                onBlur={() => {
+                  const n = Math.max(1, Math.min(3600, Number(durationDraft) || testSeconds || 20));
+                  setTestSeconds(n);
+                  setDurationDraft(String(n));
+                }}
+              />
             </div>
             <div style={{ fontSize: 11, color: 'var(--muted)' }}>
               Valor por defecto: 20 s. Aplica al botón <b>Probar</b> y a las pruebas por lote.
             </div>
           </div>
           <div className="row" style={{ alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-            <button
+            <HoldButton
               className="btn primary"
               disabled={!!active || !!batchMode || estopActive || !enabledItems.length}
-              title={estopActive ? 'Paro de emergencia activo' : undefined}
-              onClick={runSequence}
+              holdMs={2000}
+              title="Mantenga presionado para iniciar la secuencia"
+              onConfirm={runSequence}
             >
               Probar todos en secuencia
-            </button>
-            <button
+            </HoldButton>
+            <HoldButton
               className="btn"
               disabled={!!active || !!batchMode || estopActive || !enabledItems.length}
-              title={estopActive ? 'Paro de emergencia activo' : undefined}
-              onClick={runAll}
+              holdMs={2000}
+              title="Mantenga presionado para energizar todos"
+              onConfirm={runAll}
             >
               Encender todos {testSeconds}s
-            </button>
+            </HoldButton>
             {batchMode && (
               <button className="btn danger" onClick={stopBatch}>
                 Detener {batchMode === 'sequence' ? 'secuencia' : 'prueba'}
@@ -763,6 +822,30 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
               </span>
             )}
           </div>
+          {batchMode && (
+            <div style={{ marginTop: 10 }} aria-live="polite">
+              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 700 }}>
+                  {batchMode === 'sequence' ? `Secuencia · ${active ?? 'preparando'}` : 'Todos los dispositivos'}
+                </span>
+                <span className="mono" style={{ fontSize: 12 }}>{batchRemaining}s restantes</span>
+              </div>
+              <div className="progress-track" style={{ height: 12, marginTop: 6 }}>
+                <div
+                  className="progress-fill"
+                  style={{ width: `${batchProgress}%`, background: 'var(--accent)' }}
+                />
+              </div>
+              <div className="row" style={{ justifyContent: 'space-between', marginTop: 4, fontSize: 10, color: 'var(--muted)' }}>
+                <span>{Math.round(batchProgress)}% completado</span>
+                <span>
+                  {batchMode === 'sequence'
+                    ? `${enabledItems.length} dispositivos · ${testSeconds}s c/u`
+                    : `Rango 20 A · ${testSeconds}s`}
+                </span>
+              </div>
+            </div>
+          )}
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
             Secuencia: un dispositivo a la vez, {testSeconds}s por dispositivo. Todos a la vez: salidas
             encendidas {testSeconds}s con rango 20 A; solo el dispositivo del canal 20 A tendrá lectura válida.
@@ -821,15 +904,16 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                       ? <>Último: <b>{last.value === null ? 'sin lectura' : `${last.value.toFixed(3)} A`}</b><br />{last.at} · {last.seconds} s · RAW {last.raw ?? '—'}</>
                       : 'Sin prueba registrada'}
                   </div>
-                  <button
+                  <HoldButton
                     className={`btn ${measuring ? '' : 'primary'}`}
                     style={{ width: '100%', marginTop: 8 }}
                     disabled={busy || !c.enabled || estopActive}
-                    title={estopActive ? 'Paro de emergencia activo' : undefined}
-                    onClick={() => testOne(c.name, c.max)}
+                    holdMs={1500}
+                    title={estopActive ? 'Paro de emergencia activo' : 'Mantenga presionado para probar'}
+                    onConfirm={() => testOne(c.name, c.max)}
                   >
                     {measuring ? `Midiendo… ${remaining}s` : `Probar ${testSeconds}s`}
-                  </button>
+                  </HoldButton>
                 </motion.div>
               );
             })}

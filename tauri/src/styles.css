@@ -2224,3 +2224,34 @@ body.gauge-zoom-open { overflow: hidden; }
   .boot-clock { text-align: left; }
   .boot-foot { flex-direction: column; }
 }
+
+/* Botón de retención para acciones de riesgo */
+.hold-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  user-select: none;
+  touch-action: none;
+}
+.hold-btn-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: var(--accent);
+  opacity: .28;
+  pointer-events: none;
+  transition: width .06s linear;
+}
+.hold-btn-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+.btn.danger .hold-btn-fill { background: var(--bad); opacity: .24; }
+.btn.ok .hold-btn-fill { background: var(--ok); opacity: .24; }
+.btn.accent .hold-btn-fill { background: var(--accent); opacity: .34; }
+.hold-btn:active { transform: scale(.99); }
