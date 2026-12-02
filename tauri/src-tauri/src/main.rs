@@ -3132,6 +3132,118 @@ fn canvas_to_zpl(template_json: String, data: serde_json::Value) -> String {
 }
 
 
+fn label_placeholders(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut inside = false;
+    for ch in text.chars() {
+        if ch == '{' {
+            inside = true;
+            current.clear();
+        } else if ch == '}' && inside {
+            if !current.trim().is_empty() {
+                out.push(current.trim().to_string());
+            }
+            inside = false;
+            current.clear();
+        } else if inside {
+            current.push(ch);
+        }
+    }
+    out
+}
+
+fn label_data_key(placeholder: &str) -> &str {
+    match placeholder {
+        "modelo" => "model",
+        "serie" => "serial_number",
+        "batch" => "batch_number",
+        "estado" => "final_status",
+        "fecha" => "date",
+        "hora" => "time",
+        "operador" => "operator_name",
+        "duracion" => "duration",
+        "voltaje" => "voltage",
+        "fan" => "fan_value",
+        "door" => "door_value",
+        "frame" => "frame_value",
+        "drain" => "drain_value",
+        "defrost" => "defrost_value",
+        "light" => "light_value",
+        "total" => "total_value",
+        "plc_status" => "plc_pass",
+        "hipot_status" => "hipot_pass",
+        _ => placeholder,
+    }
+}
+
+fn label_value_present(data: &serde_json::Value, key: &str) -> bool {
+    match data.get(key) {
+        Some(serde_json::Value::String(value)) => !value.trim().is_empty(),
+        Some(serde_json::Value::Number(_)) | Some(serde_json::Value::Bool(_)) => true,
+        _ => false,
+    }
+}
+
+fn missing_label_fields(template_json: &str, data: &serde_json::Value) -> Vec<String> {
+    let Ok(template) = serde_json::from_str::<serde_json::Value>(template_json) else {
+        return vec!["plantilla inválida".to_string()];
+    };
+    let mut missing = Vec::new();
+    let Some(objects) = template.get("objects").and_then(|v| v.as_array()) else {
+        return missing;
+    };
+    for obj in objects {
+        for key in ["content", "data_source"] {
+            if let Some(text) = obj.get(key).and_then(|v| v.as_str()) {
+                for placeholder in label_placeholders(text) {
+                    let data_key = label_data_key(&placeholder);
+                    if !label_value_present(data, data_key) && !missing.contains(&placeholder) {
+                        missing.push(placeholder);
+                    }
+                }
+            }
+        }
+    }
+    missing
+}
+
+#[tauri::command]
+fn print_manual_label(data: serde_json::Value) -> Result<serde_json::Value, String> {
+    let template = db::seed::DEFAULT_TEMPLATE_JSON;
+    // Los campos ausentes se imprimen en blanco; no bloquean la etiqueta.
+    let missing = missing_label_fields(template, &data);
+    let zpl = canvas_to_zpl(template.to_string(), data);
+    let config = get_config();
+    let ip = config_text(&config, "printer_ip");
+    let port = config_text(&config, "printer_port")
+        .parse::<u16>()
+        .unwrap_or(9100);
+    let name = config_text(&config, "printer_name");
+    let result = if !ip.trim().is_empty() {
+        print_zpl_ethernet(ip, port, zpl)
+    } else {
+        print_zpl_windows(name, zpl)
+    };
+    let _ = db::repo::log_add(
+        if result == "OK" { "INFO" } else { "ERROR" },
+        "PRINT",
+        "manual_label",
+        Some("Etiqueta de prueba manual"),
+        None,
+        None,
+        None,
+        None,
+        result == "OK",
+        if result == "OK" { None } else { Some(&result) },
+    );
+    if result == "OK" {
+        Ok(serde_json::json!({ "ok": true, "missing": missing }))
+    } else {
+        Err(result)
+    }
+}
+
 #[tauri::command]
 fn print_test_zebra(printer_ip: String, printer_port: u16, printer_name: String) -> String {
     let data = serde_json::json!({
@@ -3323,6 +3435,7 @@ fn main() {
             sync_pending,
             print_zpl_ethernet,
             print_zpl_windows,
+            print_manual_label,
             print_test_zebra,
             reprint_zebra,
             canvas_to_zpl

@@ -23,6 +23,11 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const [durationDraft, setDurationDraft] = useState('20');
   const [remaining, setRemaining] = useState(0);
   const [lastResults, setLastResults] = useState<Record<string, { value: number | null; raw?: number; at: string; seconds: number }>>({});
+  const [manualSerial, setManualSerial] = useState('');
+  const [manualBatch, setManualBatch] = useState('');
+  const [printMsg, setPrintMsg] = useState('');
+  const valuesRef = useRef<Record<string, number>>({});
+  const lastResultsRef = useRef<Record<string, { value: number | null; raw?: number; at: string; seconds: number }>>({});
   const [hipot, setHipot] = useState<{ raw: string; parsed: any } | null>(null);
   const [hipotVoltage, setHipotVoltage] = useState('1500');
   const [hipotCurrent, setHipotCurrent] = useState('5');
@@ -58,6 +63,14 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
     cancelBatchRef.current = true;
     invoke('plc_manual_all_off').catch(() => {});
   }, [estopActive, batchMode]);
+
+  useEffect(() => {
+    valuesRef.current = values;
+  }, [values]);
+
+  useEffect(() => {
+    lastResultsRef.current = lastResults;
+  }, [lastResults]);
 
   const loadPlcTags = () => {
     invoke<any[]>('plc_tags_list')
@@ -221,6 +234,73 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
   const fmtAmps = (value: number | null | undefined) =>
     value == null || !Number.isFinite(value) ? 'N/D' : `${value.toFixed(3)} A`;
 
+  const labelComponentValue = (name: string): string => {
+    const current = valuesRef.current[name];
+    if (typeof current === 'number' && Number.isFinite(current)) return current.toFixed(3);
+    const last = lastResultsRef.current[name]?.value;
+    return last == null || !Number.isFinite(last) ? '' : last.toFixed(3);
+  };
+
+  const buildManualLabelData = () => {
+    const componentValues: Record<string, number> = {};
+    for (const component of enabledItems) {
+      const current = valuesRef.current[component.name];
+      const last = lastResultsRef.current[component.name]?.value;
+      const value = typeof current === 'number' ? current : last;
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        componentValues[component.name] = value;
+      }
+    }
+    const measured = enabledItems
+      .map(c => ({ component: c, value: componentValues[c.name] }))
+      .filter(item => typeof item.value === 'number');
+    const allWithin = measured.length === enabledItems.length && measured.length > 0
+      && measured.every(item => item.value! >= item.component.min && item.value! <= item.component.max);
+    const status = measured.length
+      ? (allWithin ? 'PASS' : 'FAIL')
+      : 'SIN RESULTADO';
+    const totalValue = Object.values(componentValues).reduce((sum, value) => sum + value, 0);
+    const hipotResult = lastHipot[selectedHipotDevice]?.parsed;
+    const now = new Date();
+    const value = (name: string) => labelComponentValue(name);
+
+    return {
+      model: recipe?.model ?? '',
+      serial_number: manualSerial.trim(),
+      batch_number: manualBatch.trim(),
+      final_status: status,
+      date: now.toLocaleDateString('es-MX'),
+      time: now.toLocaleTimeString('es-MX'),
+      operator_name: '',
+      duration: String(enabledItems.reduce((sum, c) => sum + (lastResultsRef.current[c.name]?.seconds ?? 0), 0) || testSeconds),
+      voltage: String(voltage),
+      fan_value: value('FAN'),
+      door_value: value('DOOR'),
+      frame_value: value('FRAME'),
+      drain_value: value('DRAIN'),
+      defrost_value: value('DEFROST'),
+      light_value: value('LIGHT'),
+      total_value: Object.keys(componentValues).length ? totalValue.toFixed(3) : '',
+      plc_pass: status,
+      hipot_pass: hipotResult?.status ?? '',
+    };
+  };
+
+  const printManualLabel = async () => {
+    setErr('');
+    setPrintMsg('');
+    try {
+      const r = await invoke<any>('print_manual_label', { data: buildManualLabelData() });
+      if (r?.error) throw new Error(r.error);
+      const blank = Array.isArray(r?.missing) && r.missing.length
+        ? ` Campos en blanco: ${r.missing.join(', ')}.`
+        : '';
+      setPrintMsg(`Etiqueta enviada a la impresora.${blank}`);
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    }
+  };
+
   const testOne = async (name: string, max: number, shouldStop?: () => boolean): Promise<boolean> => {
     if (active) return false;
     if (estopActive) {
@@ -318,6 +398,10 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       setErr('Secuencia detenida. Salidas apagadas.');
     } else if (failed) {
       setErr(prev => prev || 'Secuencia detenida por un error de salida.');
+    } else {
+      // Deja que React publique los últimos valores antes de imprimir.
+      await new Promise(resolve => setTimeout(resolve, 250));
+      await printManualLabel();
     }
   };
 
@@ -849,6 +933,34 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
             Secuencia: un dispositivo a la vez, {testSeconds}s por dispositivo. Todos a la vez: salidas
             encendidas {testSeconds}s con rango 20 A; solo el dispositivo del canal 20 A tendrá lectura válida.
+          </div>
+        </div>
+
+        <div className="card" style={{ marginBottom: 12, minWidth: 0 }}>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div>
+              <div className="rail-eyebrow" style={{ margin: 0 }}>Etiqueta</div>
+              <h3 style={{ margin: '2px 0 0 0' }}>Imprimir etiqueta manual</h3>
+            </div>
+            <span className="pill">Datos de la prueba actual</span>
+          </div>
+          <div className="row" style={{ alignItems: 'flex-end', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+            <div className="field" style={{ flex: '1 1 180px' }}>
+              <label>Serie</label>
+              <input className="input" value={manualSerial} onChange={e => setManualSerial(e.target.value)} placeholder="Serie de la unidad" />
+            </div>
+            <div className="field" style={{ flex: '1 1 180px' }}>
+              <label>Lote / batch</label>
+              <input className="input" value={manualBatch} onChange={e => setManualBatch(e.target.value)} placeholder="Lote" />
+            </div>
+            <button className="btn primary" disabled={!recipe} onClick={printManualLabel}>
+              Imprimir etiqueta
+            </button>
+          </div>
+          {printMsg && <div className="alert ok" style={{ marginTop: 8 }}>{printMsg}</div>}
+          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
+            Usa la plantilla predeterminada. Si falta un dato, ese campo sale en blanco y la etiqueta
+            sí se imprime. Al terminar una secuencia completa se intenta imprimir automáticamente.
           </div>
         </div>
 
