@@ -487,6 +487,21 @@ fn ensure_temp_file(cfg: &HipotConfig) -> Result<u32, String> {
             }
         }
     }
+
+    // Algunos 3865 rechazan `LF n?` pero sí aceptan crear/cargar un archivo.
+    // Intentar bloques seguros antes de rendirse: si ya existe otro nombre,
+    // FN/FSA no lo pisan; si el bloque está libre, se crea HIPOTAPP.
+    for n in [1u32, TEMP_FILE] {
+        if create_temp_file(cfg, n).is_ok() {
+            match send_raw(cfg, &format!("FL {}", n)) {
+                Ok(_) => return Ok(n),
+                Err(e) => last_error = Some(format!("memoria {}: FL: {}", n, e)),
+            }
+        } else if last_error.is_none() {
+            last_error = Some(format!("memoria {}: no se pudo crear HIPOTAPP", n));
+        }
+    }
+
     Err(format!(
         "Hipot: no se pudo preparar el archivo temporal HIPOTAPP (equipo nuevo, memoria llena o acceso remoto bloqueado). Último error: {}",
         last_error.unwrap_or_else(|| "sin respuesta".to_string())

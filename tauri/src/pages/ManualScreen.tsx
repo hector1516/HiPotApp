@@ -8,7 +8,7 @@ import { SafetyNote } from '../components/SafetyNote';
 import { LiveHardwarePanel } from '../components/LiveHardwarePanel';
 import { AppVariableMap } from '../components/AppVariableMap';
 import { DeviceCards } from '../components/devices/DeviceCards';
-import { HoldButton } from '../components/HoldButton';
+import { HoldButton, HoldSurface } from '../components/HoldButton';
 import { useDevices } from '../hooks/useDevices';
 
 type PendingAction = 'START' | 'STOP' | null;
@@ -982,12 +982,13 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
               const within = compareValue != null && Number.isFinite(compareValue)
                 && compareValue >= c.min && compareValue <= c.max;
               return (
-                <motion.div
+                <HoldSurface
                   key={c.name}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25 }}
-                  className="card"
+                  className="card manual-hold-card"
+                  disabled={busy || !c.enabled || estopActive}
+                  holdMs={1500}
+                  aria-label={`Mantener presionado para probar ${c.name} durante ${testSeconds} segundos`}
+                  onConfirm={() => testOne(c.name, c.max)}
                   style={{
                     padding: 10,
                     opacity: c.enabled ? 1 : 0.5,
@@ -1016,17 +1017,14 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                       ? <>Último: <b>{last.value === null ? 'sin lectura' : `${last.value.toFixed(3)} A`}</b><br />{last.at} · {last.seconds} s · RAW {last.raw ?? '—'}</>
                       : 'Sin prueba registrada'}
                   </div>
-                  <HoldButton
-                    className={`btn ${measuring ? '' : 'primary'}`}
-                    style={{ width: '100%', marginTop: 8 }}
-                    disabled={busy || !c.enabled || estopActive}
-                    holdMs={1500}
-                    title={estopActive ? 'Paro de emergencia activo' : 'Mantenga presionado para probar'}
-                    onConfirm={() => testOne(c.name, c.max)}
-                  >
-                    {measuring ? `Midiendo… ${remaining}s` : `Probar ${testSeconds}s`}
-                  </HoldButton>
-                </motion.div>
+                  <div className="manual-hold-action">
+                    {measuring
+                      ? `Midiendo… ${remaining}s`
+                      : c.enabled
+                        ? `Mantén presionado · ${testSeconds}s`
+                        : 'Deshabilitado'}
+                  </div>
+                </HoldSurface>
               );
             })}
             {!items.length && (

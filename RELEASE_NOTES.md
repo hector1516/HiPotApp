@@ -1,31 +1,31 @@
-# HiPotApp v1.4.7 — Diagnóstico Hipot y etiqueta default
+# HiPotApp v1.4.8 — Hipot nuevo y tarjetas Manual
 
 > **Release de banco.** Validar en hardware antes de producción. Watchdog/HIL
 > siguen pendientes; `GODMODE` se conserva por decisión del usuario.
 
 ## Hipot
 
-- Iniciar Hipot con clic normal.
-- Avisos de Hipot deshabilitado, sin receta, sin conexión o paro activo.
-- Botón `Diagnóstico de inicio` con `*IDN?`, `TD?`, `ST?`, `LF?` y `prepare`.
-- Mensajes de fase: preparando, preparado, TEST enviado, esperando TD?.
-- Pantalla grande con PASS verde / FAIL rojo e impresión automática en PASS.
+- Intento alternativo de crear/cargar `HIPOTAPP` cuando el 3865 responde NAK
+  a `LF n?`.
+- Diagnóstico de inicio con `*IDN?`, `TD?`, `ST?`, `LF?` y `prepare`.
+- Iniciar Hipot con clic normal y mensajes de fase.
 
-## Etiqueta de prueba
+## Etiquetas
 
-- Usa la plantilla default de Configuración → Etiquetas.
+- La prueba de impresión usa la plantilla default de configuración.
 - Reimpresión y etiqueta manual usan la misma plantilla.
-- Campos faltantes salen en blanco.
 
 ## Manual
 
-- Cuadrícula compacta para mostrar los 6 dispositivos en una sola pantalla.
+- La tarjeta completa del dispositivo es el botón de retención.
+- El relleno sube como líquido mientras se mantiene presionada.
+- Cuadrícula compacta para los 6 dispositivos.
 
 ## Verificación
 
 - `npm run build`: pass.
 - `cargo test`: 58/58.
-- Pendiente de validación física de Hipot, Zebra e interlocks.
+- Pendiente de validación física.
 
 ## Limitaciones
 

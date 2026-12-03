@@ -2325,3 +2325,45 @@ body.gauge-zoom-open { overflow: hidden; }
 @media (max-width: 900px) {
   .manual-device-grid { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
 }
+
+/* Superficie de retención: el relleno sube como líquido dentro de la tarjeta */
+.hold-surface {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+.hold-surface[aria-disabled="true"] { cursor: not-allowed; }
+.hold-surface-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  background:
+    linear-gradient(180deg, rgba(245, 158, 11, .04), rgba(245, 158, 11, .26));
+  border-radius: 50% 50% 0 0 / 14px 14px 0 0;
+  transition: height .06s linear;
+  pointer-events: none;
+}
+.hold-surface-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.hold-surface.holding { border-color: var(--accent) !important; }
+.manual-hold-card { min-height: 100%; }
+.manual-hold-action {
+  margin-top: auto;
+  padding: 7px 4px 0;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  color: var(--accent);
+}
+.manual-hold-card[aria-disabled="true"] .manual-hold-action { color: var(--muted); }
+.hold-surface.holding .manual-hold-action { color: var(--text); }
