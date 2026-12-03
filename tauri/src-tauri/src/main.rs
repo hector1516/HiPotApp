@@ -3245,12 +3245,17 @@ fn missing_label_fields(template_json: &str, data: &serde_json::Value) -> Vec<St
     missing
 }
 
+fn default_label_template() -> String {
+    db::repo::template_default_canvas()
+        .unwrap_or_else(|| db::seed::DEFAULT_TEMPLATE_JSON.to_string())
+}
+
 #[tauri::command]
 fn print_manual_label(data: serde_json::Value) -> Result<serde_json::Value, String> {
-    let template = db::seed::DEFAULT_TEMPLATE_JSON;
+    let template = default_label_template();
     // Los campos ausentes se imprimen en blanco; no bloquean la etiqueta.
-    let missing = missing_label_fields(template, &data);
-    let zpl = canvas_to_zpl(template.to_string(), data);
+    let missing = missing_label_fields(&template, &data);
+    let zpl = canvas_to_zpl(template, data);
     let config = get_config();
     let ip = config_text(&config, "printer_ip");
     let port = config_text(&config, "printer_port")
@@ -3337,7 +3342,7 @@ fn print_test_zebra(printer_ip: String, printer_port: u16, printer_name: String)
         "model": "TEST", "serial_number": "12345", "batch_number": "B001",
         "final_status": "GOOD", "date": "", "time": ""
     });
-    let zpl = canvas_to_zpl(db::seed::DEFAULT_TEMPLATE_JSON.to_string(), data);
+    let zpl = canvas_to_zpl(default_label_template(), data);
     let target = if !printer_ip.trim().is_empty() {
         format!("{}:{}", printer_ip.trim(), printer_port)
     } else {
@@ -3383,7 +3388,7 @@ fn reprint_zebra(eid: i64, printer_ip: String, printer_port: u16, printer_name: 
         "batch_number": batch, "final_status": status,
         "date": created, "time": ""
     });
-    let zpl = canvas_to_zpl(db::seed::DEFAULT_TEMPLATE_JSON.to_string(), data);
+    let zpl = canvas_to_zpl(default_label_template(), data);
     if !printer_ip.is_empty() {
         print_zpl_ethernet(printer_ip, printer_port, zpl)
     } else {

@@ -1000,6 +1000,25 @@ pub fn templates_list() -> Value {
     Value::Array(rows)
 }
 
+/// Canvas de la plantilla marcada como default. Las impresiones de prueba
+/// usan esta plantilla, no una copia fija del código.
+pub fn template_default_canvas() -> Option<String> {
+    let row = with_connection(|conn| {
+        query_one(
+            conn,
+            "SELECT canvas_data FROM label_templates WHERE is_default = 1 ORDER BY id LIMIT 1",
+        )
+    })
+    .ok()
+    .flatten();
+    row.and_then(|value| {
+        value
+            .get("canvas_data")
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+    })
+}
+
 pub fn template_get(tid: i64) -> Result<Value, String> {
     with_connection(|conn| {
         query_one(

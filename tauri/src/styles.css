@@ -2312,3 +2312,16 @@ body.gauge-zoom-open { overflow: hidden; }
   .hipot-console { min-height: 300px; padding: 18px; }
   .hipot-value { font-size: clamp(58px, 17vw, 110px); }
 }
+
+/* Manual: todos los dispositivos visibles en una sola retícula compacta */
+.manual-device-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+.manual-device-grid > .card { min-width: 0; }
+.manual-device-grid .btn { padding-left: 8px; padding-right: 8px; }
+@media (max-width: 900px) {
+  .manual-device-grid { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+}

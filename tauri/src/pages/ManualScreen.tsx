@@ -970,7 +970,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
             <p className="page-sub">No hay recetas cargadas. Cree una receta en Configuración → Recetas para probar componentes.</p>
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
+          <div className="manual-device-grid">
             {items.map(c => {
               const v = values[c.name];
               const last = lastResults[c.name];
@@ -989,7 +989,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                   transition={{ duration: 0.25 }}
                   className="card"
                   style={{
-                    padding: 12,
+                    padding: 10,
                     opacity: c.enabled ? 1 : 0.5,
                     borderColor: measuring ? 'var(--accent)' : undefined,
                     background: measuring ? 'var(--accent-soft)' : undefined,
@@ -1002,7 +1002,7 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
                     </span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0' }}>
-                    <Gauge label={c.name} value={v ?? 0} min={c.min} max={c.max} size={124}
+                    <Gauge label={c.name} value={v ?? 0} min={c.min} max={c.max} size={96}
                       unknown={v === undefined || !Number.isFinite(v)} />
                   </div>
                   <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center', fontSize: 11 }}>

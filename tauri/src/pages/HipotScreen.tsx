@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { PageHeader } from '../components/PageHeader';
 import { SafetyNote } from '../components/SafetyNote';
-import { HoldButton } from '../components/HoldButton';
 import { useDevices } from '../hooks/useDevices';
 
 type TerminalResult = {
@@ -50,6 +49,7 @@ export function HipotScreen({
   const [err, setErr] = useState('');
   const [printMsg, setPrintMsg] = useState('');
   const [diagMsg, setDiagMsg] = useState('');
+  const [debugLines, setDebugLines] = useState<string[]>([]);
   const [cmd, setCmd] = useState('*IDN?');
   const [resp, setResp] = useState<any>(null);
   const [printing, setPrinting] = useState(false);
@@ -139,17 +139,21 @@ export function HipotScreen({
     }
     setErr('');
     setPrintMsg('');
+    setDiagMsg('Preparando Hipot…');
     setTerminal(null);
     setLive({});
     printedRef.current = false;
     try {
       const prep = await invoke<any>('hipot_prepare', { voltage: v, currentMax: i, time: t });
       if (prep?.error || prep?.ok === false) throw new Error(prep?.error ?? 'No se pudo preparar el Hipot');
+      setDiagMsg('Paso preparado. Enviando TEST…');
       const startResult = await invoke<any>('hipot_test', { action: 'START' });
       if (startResult?.error) throw new Error(startResult.error);
+      setDiagMsg('TEST enviado. Esperando TD?…');
       setRunning(true);
     } catch (e: any) {
       setRunning(false);
+      setDiagMsg('');
       setErr(String(e?.message ?? e));
     }
   };
@@ -209,6 +213,44 @@ export function HipotScreen({
     }
   };
 
+  const debugStart = async () => {
+    const lines: string[] = [];
+    const push = (label: string, value: any) => {
+      const text = typeof value === 'string' ? value : JSON.stringify(value);
+      lines.push(`${label}: ${text}`);
+    };
+    setDebugLines([]);
+    setDiagMsg('Ejecutando diagnóstico de inicio…');
+    try {
+      push('config', await invoke<any>('hipot_config_get'));
+      for (const command of ['*IDN?', 'TD?', 'ST?', 'LF?']) {
+        try {
+          push(command, await invoke<any>('hipot_command', { command }));
+        } catch (e: any) {
+          push(command, `ERROR ${String(e?.message ?? e)}`);
+        }
+      }
+      const v = Number(voltage);
+      const i = Number(current);
+      const t = Number(time);
+      if (![v, i, t].every(Number.isFinite) || v <= 0 || i <= 0 || t <= 0) {
+        push('prepare', 'Parámetros inválidos; revise V, mA y tiempo.');
+      } else {
+        try {
+          push('prepare', await invoke<any>('hipot_prepare', { voltage: v, currentMax: i, time: t }));
+        } catch (e: any) {
+          push('prepare', `ERROR ${String(e?.message ?? e)}`);
+        }
+      }
+      setDiagMsg('Diagnóstico terminado. Revise las respuestas.');
+    } catch (e: any) {
+      push('ERROR', String(e?.message ?? e));
+      setDiagMsg('Diagnóstico con error.');
+    } finally {
+      setDebugLines(lines);
+    }
+  };
+
   const status = terminal?.status ?? (running ? String(live.status ?? 'MIDIENDO').toUpperCase() : 'IDLE');
   const pass = terminal?.pass === true;
   const fail = terminal?.pass === false;
@@ -228,6 +270,16 @@ export function HipotScreen({
 
       {!hardwareReady && <div className="alert">Base de datos no disponible.</div>}
       {!recipe && <div className="alert warn">Seleccione una receta en Inicio para cargar los parámetros Hipot.</div>}
+      {hipot.enabled === false && (
+        <div className="alert warn">
+          Hipot deshabilitado. Actívelo en <b>Configuración → Hipot</b>.
+        </div>
+      )}
+      {hipot.enabled !== false && hipot.connected !== true && (
+        <div className="alert warn">
+          Hipot sin conexión confirmada. Use <b>Probar Hipot</b> más abajo; si no responde, revise puerto, cable y modo remoto.
+        </div>
+      )}
       {estopActive && <div className="alert warn"><b>Paro de emergencia activo.</b> Libere el botón antes de iniciar.</div>}
       {err && <div className="alert">{err}</div>}
 
@@ -263,22 +315,21 @@ export function HipotScreen({
             <label>Tiempo (s)</label>
             <input className="input" inputMode="decimal" value={time} disabled={running} onChange={e => setTime(e.target.value)} />
           </div>
-          <HoldButton
+          <button
             className="btn ok"
-            holdMs={2000}
-            disabled={!recipe || running || estopActive || !hipot.connected}
-            onConfirm={start}
+            disabled={!recipe || running || estopActive}
+            onClick={start}
           >
             Iniciar Hipot
-          </HoldButton>
+          </button>
           <button className="btn danger" disabled={!running} onClick={stop}>Detener</button>
           <button className="btn" disabled={!terminal?.pass || printing} onClick={() => terminal?.pass && printHipot(terminal)}>
             {printing ? 'Imprimiendo…' : 'Imprimir resultado'}
           </button>
         </div>
         <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
-          Mantenga presionado <b>Iniciar Hipot</b>. Al terminar en PASS se intenta imprimir automáticamente.
-          El Hipot PASS solo se imprime si hay resultado real.
+          <b>Iniciar Hipot</b> intenta preparar el paso y energizar. Al terminar en PASS se intenta imprimir
+          automáticamente. El Hipot PASS solo se imprime si hay resultado real.
         </div>
         {printMsg && <div className="alert ok" style={{ marginTop: 8 }}>{printMsg}</div>}
         <SafetyNote compact />
@@ -291,6 +342,7 @@ export function HipotScreen({
             <h3 style={{ margin: '2px 0 0 0' }}>Comandos Hipot</h3>
           </div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn sm primary" onClick={debugStart}>Diagnóstico de inicio</button>
             <button className="btn sm" onClick={probeHipot}>Probar Hipot</button>
             <button className="btn sm" disabled={running} onClick={closePort}>Cerrar puerto</button>
             <button className="btn sm" onClick={testZebra}>Probar Zebra</button>
@@ -312,6 +364,11 @@ export function HipotScreen({
           <button className="btn" onClick={() => sendCmd(cmd)}>Enviar</button>
         </div>
         {diagMsg && <div className="alert" style={{ marginTop: 8 }}>{diagMsg}</div>}
+        {debugLines.length > 0 && (
+          <pre style={{ marginTop: 8, fontSize: 12, background: 'var(--surface-2)', padding: 8, borderRadius: 6, overflow: 'auto', maxHeight: 260 }}>
+            {debugLines.join('\n')}
+          </pre>
+        )}
         {resp && (
           <pre style={{ marginTop: 8, fontSize: 12, background: 'var(--surface-2)', padding: 8, borderRadius: 6, overflow: 'auto', maxHeight: 220 }}>
             {JSON.stringify(resp, null, 2)}

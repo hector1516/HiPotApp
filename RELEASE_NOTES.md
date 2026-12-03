@@ -1,22 +1,25 @@
-# HiPotApp v1.4.6 — Pantalla Hipot y apagado automático
+# HiPotApp v1.4.7 — Diagnóstico Hipot y etiqueta default
 
 > **Release de banco.** Validar en hardware antes de producción. Watchdog/HIL
 > siguen pendientes; `GODMODE` se conserva por decisión del usuario.
 
-## Pantalla Hipot
+## Hipot
 
-- Valor real de voltaje en grande y corriente en mA.
-- PASS verde, FAIL rojo, estados de proceso visibles.
-- Lectura directa del `TD?` cada 500 ms.
-- Inicio con retención de 2 s, detener y imprimir resultado.
-- Botones de diagnóstico iguales a Configuración → Hipot.
-- Al terminar en PASS imprime automáticamente una etiqueta con V y mA.
+- Iniciar Hipot con clic normal.
+- Avisos de Hipot deshabilitado, sin receta, sin conexión o paro activo.
+- Botón `Diagnóstico de inicio` con `*IDN?`, `TD?`, `ST?`, `LF?` y `prepare`.
+- Mensajes de fase: preparando, preparado, TEST enviado, esperando TD?.
+- Pantalla grande con PASS verde / FAIL rojo e impresión automática en PASS.
 
-## Apagado
+## Etiqueta de prueba
 
-- Manual individual y secuencia apagan todas las salidas al terminar.
-- Automático apaga al final, en fallo de Hipot, aborto, error o timeout.
-- Si falla el apagado, se registra `PLC / cycle_off`.
+- Usa la plantilla default de Configuración → Etiquetas.
+- Reimpresión y etiqueta manual usan la misma plantilla.
+- Campos faltantes salen en blanco.
+
+## Manual
+
+- Cuadrícula compacta para mostrar los 6 dispositivos en una sola pantalla.
 
 ## Verificación
 
