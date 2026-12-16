@@ -10,6 +10,8 @@ import { AppVariableMap } from '../components/AppVariableMap';
 import { DeviceCards } from '../components/devices/DeviceCards';
 import { HoldButton, HoldSurface } from '../components/HoldButton';
 import { useDevices } from '../hooks/useDevices';
+import { DeviceBackdrop } from '../components/DeviceBackdrop';
+import './manual-redesign.css';
 
 type PendingAction = 'START' | 'STOP' | null;
 
@@ -203,6 +205,8 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
 
   const selectedHipotDevice = hipotDevice || items[0]?.name || '';
   const lastHipotResult = selectedHipotDevice ? lastHipot[selectedHipotDevice] : undefined;
+  const hipotPanelStatus = lastHipotResult?.parsed?.status ?? hipot?.parsed?.status ?? 'LISTO';
+  const hipotPanelPass = lastHipotResult?.parsed?.pass ?? hipot?.parsed?.pass;
 
   const writeOutput = async (key: string, value: boolean) => {
     let lastWarning = '';
@@ -585,21 +589,6 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
 
       <div className="rail-divider" />
 
-      <div className="field">
-        <label>Receta</label>
-        <select className="input" value={rid ?? ''} onChange={e => setRid(+e.target.value)}>
-          {recipes.map(r => <option key={r.id} value={r.id}>{r.model} — {r.name}</option>)}
-          {!recipes.length && <option value="">Sin recetas</option>}
-        </select>
-      </div>
-
-      <div className="field">
-        <label>Voltaje de prueba</label>
-        <select className="input" value={voltage} onChange={e => setVoltage(+e.target.value)}>
-          {[110, 120, 208, 220, 240].map(v => <option key={v} value={v}>{v} V</option>)}
-        </select>
-      </div>
-
       <div className="rail-kpi">
         <span className="label">Componentes</span>
         <span className="value">{items.length}</span>
@@ -607,6 +596,15 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
       <div className="rail-kpi">
         <span className="label">Hipot</span>
         <span className="value">{hipotStatus.connected ? 'Conectado' : 'Sin conexión'}</span>
+      </div>
+      <div className="rail-kpi">
+        <span className="label">PLC</span>
+        <span className="value">{devices.data.plc?.connected ? 'En línea' : 'Sin conexión'}</span>
+      </div>
+
+      <div className="rail-status" style={{ fontSize: 11 }}>
+        <span className={`dot ${estopActive ? 'bad' : 'ok'}`} />
+        <span>{estopActive ? 'Paro de emergencia activo' : 'Paro de emergencia libre'}</span>
       </div>
 
       <div className="rail-divider" />
@@ -634,7 +632,11 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
 
   return (
     <>
-      <SplitLayout className="manual-panel" aside={aside}>
+      <DeviceBackdrop
+        device={active || (hipot ? 'Hipot' : null)}
+        result={(lastHipot as any)?.parsed?.pass === true ? 'pass' : (lastHipot as any)?.parsed?.pass === false ? 'fail' : null}
+      />
+      <SplitLayout className={`manual-panel${estopActive ? ' estop-locked' : ''}`} aside={aside}>
         <PageHeader
           eyebrow="Hardware · Manual"
           title="Prueba componente por componente"
@@ -651,227 +653,246 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
           </div>
         )}
 
-        <DeviceCards
-          values={values}
-          limits={Object.fromEntries(items.map(c => [c.name, { min: c.min, max: c.max }]))}
-          components={items}
-          plcConnected={devices.data.plc?.connected === true}
-          phase="MANUAL"
-          active={active}
-          remaining={remaining}
-          seconds={testSeconds}
-          lastResults={lastResults}
-        />
+        <div className="manual-topbar">
+          <div className="field manual-field">
+            <label>Receta</label>
+            <select className="input" value={rid ?? ''} onChange={e => setRid(+e.target.value)}>
+              {recipes.map(r => <option key={r.id} value={r.id}>{r.model} — {r.name}</option>)}
+              {!recipes.length && <option value="">Sin recetas</option>}
+            </select>
+          </div>
 
-        <div className="card" style={{ marginBottom: 12, borderLeft: '4px solid var(--accent)' }}>
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-            <div>
-              <div className="rail-eyebrow" style={{ margin: 0 }}>Hardware manual</div>
-              <h3 style={{ margin: '2px 0 0 0' }}>Hipot 3865</h3>
-            </div>
-            <span className={`pill ${hipotStatus?.connected ? 'on' : 'off'}`}>
-              {hipotStatus?.connected ? 'Serial en línea' : 'Sin conexión'}
+          <div className="field manual-field">
+            <label>Voltaje de prueba</label>
+            <select className="input" value={voltage} onChange={e => setVoltage(+e.target.value)}>
+              {[110, 120, 208, 220, 240].map(v => <option key={v} value={v}>{v} V</option>)}
+            </select>
+          </div>
+
+          <div className="field manual-field manual-duration">
+            <label>Duración de prueba (s)</label>
+            <input
+              className="input"
+              inputMode="numeric"
+              value={durationDraft}
+              disabled={!!batchMode}
+              onChange={e => {
+                const raw = e.target.value.replace(/[^0-9]/g, '');
+                setDurationDraft(raw);
+                if (raw !== '') {
+                  setTestSeconds(Math.max(1, Math.min(3600, Number(raw) || 1)));
+                }
+              }}
+              onBlur={() => {
+                const n = Math.max(1, Math.min(3600, Number(durationDraft) || testSeconds || 20));
+                setTestSeconds(n);
+                setDurationDraft(String(n));
+              }}
+            />
+          </div>
+
+          <div className="manual-topbar-status">
+            <span className="pill">{items.length} dispositivos</span>
+            <span className={`pill ${devices.data.plc?.connected ? 'on' : 'off'}`}>
+              PLC {devices.data.plc?.connected ? 'en línea' : 'sin conexión'}
             </span>
+            <span className={`pill ${hipotStatus?.connected ? 'on' : 'off'}`}>
+              Hipot {hipotStatus?.connected ? 'en línea' : 'sin conexión'}
+            </span>
+            {estopActive && <span className="pill off">Paro de emergencia</span>}
           </div>
+        </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8, marginTop: 10 }}>
-            <div className="live-metric"><span>Voltaje receta</span><b>{detail?.hipot_voltage ?? '—'} V</b></div>
-            <div className="live-metric"><span>Corriente máx.</span><b>{detail?.hipot_current_max ?? '—'} mA</b></div>
-            <div className="live-metric"><span>Dwell</span><b>{detail?.hipot_time ?? '—'} s</b></div>
-            <div className="live-metric"><span>Puerto</span><b>{hipotStatus?.port ?? '—'} · {hipotStatus?.baud ?? '—'}</b></div>
-          </div>
-
-          <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <div className="field" style={{ flex: '1 1 130px' }}>
-              <label>Voltaje Hipot (V)</label>
-              <input className="input" inputMode="decimal" value={hipotVoltage}
-                onChange={e => setHipotVoltage(e.target.value)} />
-            </div>
-            <div className="field" style={{ flex: '1 1 130px' }}>
-              <label>Corriente (mA)</label>
-              <input className="input" inputMode="decimal" value={hipotCurrent}
-                onChange={e => setHipotCurrent(e.target.value)} />
-            </div>
-            <div className="field" style={{ flex: '1 1 110px' }}>
-              <label>Tiempo (s)</label>
-              <input className="input" inputMode="decimal" value={hipotTime}
-                onChange={e => setHipotTime(e.target.value)} />
-            </div>
-          </div>
-
-          <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <div className="field" style={{ flex: '0 1 220px' }}>
-              <label>Dispositivo para Hipot</label>
-              <select className="input" value={selectedHipotDevice} onChange={e => setHipotDevice(e.target.value)}>
-                {items.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
-                {!items.length && <option value="">Sin componentes</option>}
-              </select>
-            </div>
-            <button className="btn ok" disabled={estopActive} onClick={() => setPending('START')}>Iniciar Hipot</button>
-            <button className="btn danger" onClick={() => setPending('STOP')}>Detener</button>
-            <button className="btn" onClick={() => hipotCmd('STATUS')}>Consultar estado</button>
-          </div>
-
-          {lastHipotResult && (
-            <div className="card" style={{ marginTop: 10, padding: 8, background: 'var(--surface-2)' }}>
-              <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <b>{selectedHipotDevice} · último Hipot</b>
-                <span className="pill" style={{ fontSize: 10 }}>{lastHipotResult.at}</span>
+        <div className="manual-deck">
+          <section className="manual-hipot-panel" aria-label="Panel de Hipot manual">
+            <div className="manual-hipot-head">
+              <div>
+                <div className="rail-eyebrow">Hipot 3865 · Manual</div>
+                <h2 className="manual-hipot-title">Alta tensión</h2>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: 6, marginTop: 6 }}>
-                <div className="live-metric"><span>Estado</span><b>{lastHipotResult.parsed?.status ?? '—'}</b></div>
-                <div className="live-metric"><span>Voltaje</span><b>{lastHipotResult.parsed?.voltage != null ? `${lastHipotResult.parsed.voltage} V` : '—'}</b></div>
-                <div className="live-metric"><span>Corriente</span><b>{lastHipotResult.parsed?.current != null ? `${lastHipotResult.parsed.current} mA` : '—'}</b></div>
-                <div className="live-metric"><span>Tiempo</span><b>{lastHipotResult.parsed?.duration != null ? `${lastHipotResult.parsed.duration} s` : '—'}</b></div>
+              <span className={`pill ${hipotStatus?.connected ? 'on' : 'off'}`}>
+                {hipotStatus?.connected ? 'Serial en línea' : 'Sin conexión'}
+              </span>
+            </div>
+
+            <div className="manual-hipot-readout">
+              <div className="manual-hipot-value">
+                {Number.isFinite(Number(hipotVoltage)) ? (Number(hipotVoltage) / 1000).toFixed(2) : '—'}<span>kV</span>
+              </div>
+              <div className="manual-hipot-current"><b>{hipotCurrent || '—'}</b> mA</div>
+            </div>
+
+            <div className="manual-hipot-badge-row">
+              <span className={`manual-hipot-badge ${hipotPanelPass === false ? 'bad' : hipotPanelPass ? 'ok' : ''}`}>
+                {hipotPanelStatus}
+              </span>
+              <span className="manual-hipot-caption">Voltaje y límite de corriente programados</span>
+            </div>
+
+            <div className="manual-hipot-metrics">
+              <div className="live-metric"><span>Voltaje receta</span><b>{detail?.hipot_voltage ?? '—'} V</b></div>
+              <div className="live-metric"><span>Corriente máx.</span><b>{detail?.hipot_current_max ?? '—'} mA</b></div>
+              <div className="live-metric"><span>Dwell</span><b>{detail?.hipot_time ?? '—'} s</b></div>
+              <div className="live-metric"><span>Puerto</span><b>{hipotStatus?.port ?? '—'} · {hipotStatus?.baud ?? '—'}</b></div>
+            </div>
+
+            <div className="manual-hipot-form">
+              <div className="field">
+                <label>Voltaje Hipot (V)</label>
+                <input className="input" inputMode="decimal" value={hipotVoltage}
+                  onChange={e => setHipotVoltage(e.target.value)} />
+              </div>
+              <div className="field">
+                <label>Corriente (mA)</label>
+                <input className="input" inputMode="decimal" value={hipotCurrent}
+                  onChange={e => setHipotCurrent(e.target.value)} />
+              </div>
+              <div className="field">
+                <label>Tiempo (s)</label>
+                <input className="input" inputMode="decimal" value={hipotTime}
+                  onChange={e => setHipotTime(e.target.value)} />
+              </div>
+              <div className="field manual-device-field">
+                <label>Dispositivo para Hipot</label>
+                <select className="input" value={selectedHipotDevice} onChange={e => setHipotDevice(e.target.value)}>
+                  {items.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
+                  {!items.length && <option value="">Sin componentes</option>}
+                </select>
               </div>
             </div>
-          )}
 
-          {hipot && (
-            <div className="rail-status" style={{ marginTop: 8, alignItems: 'flex-start', fontSize: 11 }}>
-              <span className={`dot ${hipot.parsed?.pass === false ? 'bad' : hipot.parsed?.pass ? 'ok' : 'warn'}`} />
-              <span className="mono" style={{ wordBreak: 'break-all' }}>{hipot.raw || '—'}</span>
+            <div className="manual-hipot-actions">
+              <button className="btn ok" disabled={estopActive} onClick={() => setPending('START')}>Iniciar Hipot</button>
+              <button className="btn danger" onClick={() => setPending('STOP')}>Detener</button>
+              <button className="btn" onClick={() => hipotCmd('STATUS')}>Consultar estado</button>
             </div>
-          )}
-          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
-            Usa el voltaje, límite de corriente y tiempo de la receta seleccionada. Si faltan, el Hipot no inicia.
-            El Hipot se aplica a la unidad completa; el resultado se guarda asociado al dispositivo seleccionado.
-          </div>
-          <SafetyNote compact />
+
+            {lastHipotResult && (
+              <div className="manual-last-result">
+                <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <b>{selectedHipotDevice} · último Hipot</b>
+                  <span className="pill" style={{ fontSize: 10 }}>{lastHipotResult.at}</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: 6, marginTop: 6 }}>
+                  <div className="live-metric"><span>Estado</span><b>{lastHipotResult.parsed?.status ?? '—'}</b></div>
+                  <div className="live-metric"><span>Voltaje</span><b>{lastHipotResult.parsed?.voltage != null ? `${lastHipotResult.parsed.voltage} V` : '—'}</b></div>
+                  <div className="live-metric"><span>Corriente</span><b>{lastHipotResult.parsed?.current != null ? `${lastHipotResult.parsed.current} mA` : '—'}</b></div>
+                  <div className="live-metric"><span>Tiempo</span><b>{lastHipotResult.parsed?.duration != null ? `${lastHipotResult.parsed.duration} s` : '—'}</b></div>
+                </div>
+              </div>
+            )}
+
+            {hipot && (
+              <div className="manual-raw-status">
+                <span className={`dot ${hipot.parsed?.pass === false ? 'bad' : hipot.parsed?.pass ? 'ok' : 'warn'}`} />
+                <span className="mono" style={{ wordBreak: 'break-all' }}>{hipot.raw || '—'}</span>
+              </div>
+            )}
+
+            <div style={{ fontSize: 11, color: '#8fa1b9' }}>
+              Usa el voltaje, límite de corriente y tiempo de la receta seleccionada. Si faltan, el Hipot no inicia.
+              El Hipot se aplica a la unidad completa; el resultado se guarda asociado al dispositivo seleccionado.
+            </div>
+            <SafetyNote compact />
+          </section>
+
+          <section className="manual-device-area" aria-label="Dispositivos de la receta">
+            <div className="manual-section-head">
+              <div>
+                <div className="rail-eyebrow">Componentes</div>
+                <h2>Dispositivos de la receta</h2>
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                <span className="pill accent">{enabledItems.length} activos</span>
+                <span className="pill">{items.length} en total</span>
+              </div>
+            </div>
+
+            {!recipe ? (
+              <div className="card" style={{ textAlign: 'center', padding: 40 }}>
+                <div className="page-title" style={{ fontSize: 18 }}>Seleccione una receta</div>
+                <p className="page-sub">No hay recetas cargadas. Cree una receta en Configuración → Recetas para probar componentes.</p>
+              </div>
+            ) : (
+              <div className="manual-device-grid">
+                {items.map(c => {
+                  const v = values[c.name];
+                  const last = lastResults[c.name];
+                  const measuring = active === c.name;
+                  const busy = !!active || !!batchMode;
+                  const compareValue = typeof v === 'number'
+                    ? v
+                    : measuring ? null : last?.value ?? null;
+                  const within = compareValue != null && Number.isFinite(compareValue)
+                    && compareValue >= c.min && compareValue <= c.max;
+                  return (
+                    <HoldSurface
+                      key={c.name}
+                      className="card manual-hold-card manual-device-card"
+                      disabled={busy || !c.enabled || estopActive}
+                      holdMs={1500}
+                      aria-label={`Mantener presionado para probar ${c.name} durante ${testSeconds} segundos`}
+                      onConfirm={() => testOne(c.name, c.max)}
+                      style={{
+                        padding: 12,
+                        opacity: c.enabled ? 1 : 0.5,
+                        borderColor: measuring ? '#f59e0b' : undefined,
+                        background: measuring ? 'rgba(245, 158, 11, .14)' : undefined,
+                      }}
+                    >
+                      <div className="manual-device-head">
+                        <b className="manual-device-name">{c.name}</b>
+                        <span className={`pill ${measuring ? 'accent' : ''}`}>
+                          {measuring ? `${remaining}s restantes` : `${fmtAmps(c.min)}–${fmtAmps(c.max)}`}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'center', padding: '2px 0' }}>
+                        <Gauge label={c.name} value={v ?? 0} min={c.min} max={c.max} size={96}
+                          unknown={v === undefined || !Number.isFinite(v)} />
+                      </div>
+                      <div className="manual-device-range row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                        <span>Esperado: <b>{fmtAmps(c.min)}–{fmtAmps(c.max)}</b></span>
+                        <span className={`pill ${compareValue == null ? '' : within ? 'on' : 'off'}`}>
+                          {compareValue == null ? 'N/D' : within ? 'DENTRO' : 'FUERA'}
+                        </span>
+                      </div>
+                      <div className="manual-device-meta">
+                        {last
+                          ? <>Último: <b>{last.value === null ? 'sin lectura' : `${last.value.toFixed(3)} A`}</b><br />{last.at} · {last.seconds} s · RAW {last.raw ?? '—'}</>
+                          : 'Sin prueba registrada'}
+                      </div>
+                      <div className="manual-hold-action">
+                        {measuring
+                          ? `Midiendo… ${remaining}s`
+                          : c.enabled
+                            ? `Mantén presionado · ${testSeconds}s`
+                            : 'Deshabilitado'}
+                      </div>
+                    </HoldSurface>
+                  );
+                })}
+                {!items.length && (
+                  <div className="card" style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 32 }}>
+                    <div className="page-title" style={{ fontSize: 18 }}>La receta no tiene componentes</div>
+                    <p className="page-sub">Edite la receta y agregue componentes habilitados.</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
         </div>
 
         <div className="card" style={{ marginBottom: 12, minWidth: 0 }}>
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+          <div className="manual-section-head" style={{ marginBottom: 8 }}>
             <div>
-              <div className="rail-eyebrow" style={{ margin: 0 }}>Hardware manual</div>
-              <h3 style={{ margin: '2px 0 0 0' }}>Salidas app → PLC</h3>
+              <div className="rail-eyebrow">Prueba por lote</div>
+              <h3>Secuencia y encendido total</h3>
             </div>
-            <button type="button" className="btn sm" onClick={allOutputsOff} disabled={outBusy !== null}>
-              {outBusy === 'ALL' ? 'Apagando…' : 'Todo OFF'}
-            </button>
-          </div>
-          <div style={{ overflow: 'auto' }}>
-            <table className="grid" style={{ minWidth: 560 }}>
-              <thead>
-                <tr><th>Variable app</th><th>Salida PLC</th><th>Estado</th><th>Control</th></tr>
-              </thead>
-              <tbody>
-                {(outputMeta.length ? outputMeta : Object.keys(outputMap).map(key => ({ key, label: key }))).map(meta => {
-                  const q = outputMap[meta.key] ?? '—';
-                  const on = q !== '—' && plcOutputs[q] === true;
-                  const busy = outBusy === meta.key || outBusy === 'ALL';
-                  return (
-                    <tr key={meta.key}>
-                      <td><b>{meta.key}</b><div style={{ fontSize: 10, color: 'var(--muted)' }}>{meta.label}</div></td>
-                      <td className="mono">{q}</td>
-                      <td><span className={`pill ${on ? 'on' : 'off'}`}>{on ? 'ENERGIZADA' : 'APAGADA'}</span></td>
-                      <td>
-                        <div className="row" style={{ gap: 4 }}>
-                          <HoldButton
-                            className="btn sm accent"
-                            disabled={busy || on}
-                            holdMs={1500}
-                            title="Mantenga presionado para energizar"
-                            onConfirm={() => manualOutput(meta.key, true)}
-                          >ON</HoldButton>
-                          <button type="button" className="btn sm" disabled={busy || !on} onClick={() => manualOutput(meta.key, false)}>OFF</button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {!outputMeta.length && !Object.keys(outputMap).length && (
-                  <tr><td colSpan={4} style={{ textAlign: 'center', color: 'var(--muted)' }}>Sin mapa de salidas. Revise Configuración → Salidas.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
-            Cada ON escribe DB100.QB y también intenta Q física. Si Q no cambia, agregue en FC1:
-            <code> "QB0" := "DB100".QB0; </code> y lo mismo para QB1–QB3.
-          </div>
-        </div>
-
-        <LiveHardwarePanel hardwareReady={hardwareReady} hipotStatus={hipotStatus} />
-
-        <div className="card" style={{ marginTop: 12, minWidth: 0 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-            <div>
-              <div className="rail-eyebrow" style={{ margin: 0 }}>Lectura directa</div>
-              <h3 style={{ margin: '2px 0 0 0' }}>Variables PLC configuradas</h3>
-            </div>
-            <button className="btn sm" onClick={loadPlcTags}>Actualizar</button>
-          </div>
-          {plcTagsMsg && <div className="alert warn" style={{ marginBottom: 8 }}>{plcTagsMsg}</div>}
-          <div style={{ overflow: 'auto', maxHeight: 260 }}>
-            <table className="grid" style={{ minWidth: 620 }}>
-              <thead>
-                <tr><th>Nombre</th><th>DB</th><th>Offset</th><th>Tipo</th><th>Online</th><th>Valor</th></tr>
-              </thead>
-              <tbody>
-                {plcTags.map((t: any) => (
-                  <tr key={t.id ?? t.name}>
-                    <td><b>{t.name}</b></td>
-                    <td>DB{t.db}</td>
-                    <td>{t.offset}</td>
-                    <td><span className="pill" style={{ fontSize: 11 }}>{t.type}</span></td>
-                    <td>
-                      <span className={`pill ${t.online ? 'on' : 'off'}`} style={{ fontSize: 11 }}>
-                        {t.online ? 'En línea' : 'Sin lectura'}
-                      </span>
-                    </td>
-                    <td className="mono">
-                      {t.value !== null && t.value !== undefined ? String(t.value) : '—'}
-                      {!t.online && t.error && (
-                        <div title={String(t.error)} style={{ fontSize: 10, color: 'var(--bad)', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {String(t.error)}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {!plcTags.length && (
-                  <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--muted)' }}>
-                    Sin variables. Use Configuración → PLC → Cargar DB100.
-                  </td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="card" style={{ marginTop: 12, minWidth: 0 }}>
-          <AppVariableMap compact />
-        </div>
-
-        <div className="card" style={{ marginTop: 12, marginBottom: 12, minWidth: 0 }}>
-          <div className="row" style={{ alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-            <div className="field" style={{ flex: '0 1 180px' }}>
-              <label>Duración de prueba manual (s)</label>
-              <input
-                className="input"
-                inputMode="numeric"
-                value={durationDraft}
-                disabled={!!batchMode}
-                onChange={e => {
-                  const raw = e.target.value.replace(/[^0-9]/g, '');
-                  setDurationDraft(raw);
-                  if (raw !== '') {
-                    setTestSeconds(Math.max(1, Math.min(3600, Number(raw) || 1)));
-                  }
-                }}
-                onBlur={() => {
-                  const n = Math.max(1, Math.min(3600, Number(durationDraft) || testSeconds || 20));
-                  setTestSeconds(n);
-                  setDurationDraft(String(n));
-                }}
-              />
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+            <div style={{ fontSize: 11, color: '#8fa1b9' }}>
               Valor por defecto: 20 s. Aplica al botón <b>Probar</b> y a las pruebas por lote.
             </div>
           </div>
-          <div className="row" style={{ alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+          <div className="row" style={{ alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <HoldButton
               className="btn primary"
               disabled={!!active || !!batchMode || estopActive || !enabledItems.length}
@@ -917,10 +938,10 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
               <div className="progress-track" style={{ height: 12, marginTop: 6 }}>
                 <div
                   className="progress-fill"
-                  style={{ width: `${batchProgress}%`, background: 'var(--accent)' }}
+                  style={{ width: `${batchProgress}%`, background: '#f59e0b' }}
                 />
               </div>
-              <div className="row" style={{ justifyContent: 'space-between', marginTop: 4, fontSize: 10, color: 'var(--muted)' }}>
+              <div className="row" style={{ justifyContent: 'space-between', marginTop: 4, fontSize: 10, color: '#8fa1b9' }}>
                 <span>{Math.round(batchProgress)}% completado</span>
                 <span>
                   {batchMode === 'sequence'
@@ -930,21 +951,146 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
               </div>
             </div>
           )}
-          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
+          <div style={{ fontSize: 11, color: '#8fa1b9', marginTop: 8 }}>
             Secuencia: un dispositivo a la vez, {testSeconds}s por dispositivo. Todos a la vez: salidas
             encendidas {testSeconds}s con rango 20 A; solo el dispositivo del canal 20 A tendrá lectura válida.
           </div>
         </div>
 
         <div className="card" style={{ marginBottom: 12, minWidth: 0 }}>
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div className="manual-section-head" style={{ marginBottom: 8 }}>
             <div>
-              <div className="rail-eyebrow" style={{ margin: 0 }}>Etiqueta</div>
-              <h3 style={{ margin: '2px 0 0 0' }}>Imprimir etiqueta manual</h3>
+              <div className="rail-eyebrow">Monitoreo</div>
+              <h3>Instrumentos de la estación</h3>
+            </div>
+            <span className="pill">Lectura en vivo</span>
+          </div>
+          <DeviceCards
+            values={values}
+            limits={Object.fromEntries(items.map(c => [c.name, { min: c.min, max: c.max }]))}
+            components={items}
+            plcConnected={devices.data.plc?.connected === true}
+            phase="MANUAL"
+            active={active}
+            remaining={remaining}
+            seconds={testSeconds}
+            lastResults={lastResults}
+          />
+        </div>
+
+        <div className="card" style={{ marginBottom: 12, minWidth: 0 }}>
+          <div className="manual-section-head" style={{ marginBottom: 8 }}>
+            <div>
+              <div className="rail-eyebrow">Hardware manual</div>
+              <h3>Salidas app → PLC</h3>
+            </div>
+            <button type="button" className="btn sm" onClick={allOutputsOff} disabled={outBusy !== null}>
+              {outBusy === 'ALL' ? 'Apagando…' : 'Todo OFF'}
+            </button>
+          </div>
+          <div style={{ overflow: 'auto' }}>
+            <table className="grid" style={{ minWidth: 560 }}>
+              <thead>
+                <tr><th>Variable app</th><th>Salida PLC</th><th>Estado</th><th>Control</th></tr>
+              </thead>
+              <tbody>
+                {(outputMeta.length ? outputMeta : Object.keys(outputMap).map(key => ({ key, label: key }))).map(meta => {
+                  const q = outputMap[meta.key] ?? '—';
+                  const on = q !== '—' && plcOutputs[q] === true;
+                  const busy = outBusy === meta.key || outBusy === 'ALL';
+                  return (
+                    <tr key={meta.key}>
+                      <td><b>{meta.key}</b><div style={{ fontSize: 10, color: '#8fa1b9' }}>{meta.label}</div></td>
+                      <td className="mono">{q}</td>
+                      <td><span className={`pill ${on ? 'on' : 'off'}`}>{on ? 'ENERGIZADA' : 'APAGADA'}</span></td>
+                      <td>
+                        <div className="row" style={{ gap: 4 }}>
+                          <HoldButton
+                            className="btn sm accent"
+                            disabled={busy || on}
+                            holdMs={1500}
+                            title="Mantenga presionado para energizar"
+                            onConfirm={() => manualOutput(meta.key, true)}
+                          >ON</HoldButton>
+                          <button type="button" className="btn sm" disabled={busy || !on} onClick={() => manualOutput(meta.key, false)}>OFF</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!outputMeta.length && !Object.keys(outputMap).length && (
+                  <tr><td colSpan={4} style={{ textAlign: 'center', color: '#8fa1b9' }}>Sin mapa de salidas. Revise Configuración → Salidas.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ fontSize: 11, color: '#8fa1b9', marginTop: 8 }}>
+            Cada ON escribe DB100.QB y también intenta Q física. Si Q no cambia, agregue en FC1:
+            <code> "QB0" := "DB100".QB0; </code> y lo mismo para QB1–QB3.
+          </div>
+        </div>
+
+        <LiveHardwarePanel hardwareReady={hardwareReady} hipotStatus={hipotStatus} />
+
+        <div className="card" style={{ marginTop: 12, minWidth: 0 }}>
+          <div className="manual-section-head" style={{ marginBottom: 8 }}>
+            <div>
+              <div className="rail-eyebrow">Lectura directa</div>
+              <h3>Variables PLC configuradas</h3>
+            </div>
+            <button className="btn sm" onClick={loadPlcTags}>Actualizar</button>
+          </div>
+          {plcTagsMsg && <div className="alert warn" style={{ marginBottom: 8 }}>{plcTagsMsg}</div>}
+          <div style={{ overflow: 'auto', maxHeight: 260 }}>
+            <table className="grid" style={{ minWidth: 620 }}>
+              <thead>
+                <tr><th>Nombre</th><th>DB</th><th>Offset</th><th>Tipo</th><th>Online</th><th>Valor</th></tr>
+              </thead>
+              <tbody>
+                {plcTags.map((t: any) => (
+                  <tr key={t.id ?? t.name}>
+                    <td><b>{t.name}</b></td>
+                    <td>DB{t.db}</td>
+                    <td>{t.offset}</td>
+                    <td><span className="pill" style={{ fontSize: 11 }}>{t.type}</span></td>
+                    <td>
+                      <span className={`pill ${t.online ? 'on' : 'off'}`} style={{ fontSize: 11 }}>
+                        {t.online ? 'En línea' : 'Sin lectura'}
+                      </span>
+                    </td>
+                    <td className="mono">
+                      {t.value !== null && t.value !== undefined ? String(t.value) : '—'}
+                      {!t.online && t.error && (
+                        <div title={String(t.error)} style={{ fontSize: 10, color: '#fca5a5', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {String(t.error)}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {!plcTags.length && (
+                  <tr><td colSpan={6} style={{ textAlign: 'center', color: '#8fa1b9' }}>
+                    Sin variables. Use Configuración → PLC → Cargar DB100.
+                  </td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="card" style={{ marginTop: 12, minWidth: 0 }}>
+          <AppVariableMap compact />
+        </div>
+
+        <div className="card" style={{ marginTop: 12, marginBottom: 12, minWidth: 0 }}>
+          <div className="manual-section-head" style={{ marginBottom: 8 }}>
+            <div>
+              <div className="rail-eyebrow">Etiqueta</div>
+              <h3>Imprimir etiqueta manual</h3>
             </div>
             <span className="pill">Datos de la prueba actual</span>
           </div>
-          <div className="row" style={{ alignItems: 'flex-end', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+          <div className="row" style={{ alignItems: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
             <div className="field" style={{ flex: '1 1 180px' }}>
               <label>Serie</label>
               <input className="input" value={manualSerial} onChange={e => setManualSerial(e.target.value)} placeholder="Serie de la unidad" />
@@ -958,83 +1104,11 @@ export function ManualScreen({ onBack, hardwareReady = true }: { onBack: () => v
             </button>
           </div>
           {printMsg && <div className="alert ok" style={{ marginTop: 8 }}>{printMsg}</div>}
-          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
+          <div style={{ fontSize: 11, color: '#8fa1b9', marginTop: 8 }}>
             Usa la plantilla predeterminada. Si falta un dato, ese campo sale en blanco y la etiqueta
             sí se imprime. Al terminar una secuencia completa se intenta imprimir automáticamente.
           </div>
         </div>
-
-        {!recipe ? (
-          <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-            <div className="page-title" style={{ fontSize: 18 }}>Seleccione una receta</div>
-            <p className="page-sub">No hay recetas cargadas. Cree una receta en Configuración → Recetas para probar componentes.</p>
-          </div>
-        ) : (
-          <div className="manual-device-grid">
-            {items.map(c => {
-              const v = values[c.name];
-              const last = lastResults[c.name];
-              const measuring = active === c.name;
-              const busy = !!active || !!batchMode;
-              const compareValue = typeof v === 'number'
-                ? v
-                : measuring ? null : last?.value ?? null;
-              const within = compareValue != null && Number.isFinite(compareValue)
-                && compareValue >= c.min && compareValue <= c.max;
-              return (
-                <HoldSurface
-                  key={c.name}
-                  className="card manual-hold-card"
-                  disabled={busy || !c.enabled || estopActive}
-                  holdMs={1500}
-                  aria-label={`Mantener presionado para probar ${c.name} durante ${testSeconds} segundos`}
-                  onConfirm={() => testOne(c.name, c.max)}
-                  style={{
-                    padding: 10,
-                    opacity: c.enabled ? 1 : 0.5,
-                    borderColor: measuring ? 'var(--accent)' : undefined,
-                    background: measuring ? 'var(--accent-soft)' : undefined,
-                  }}
-                >
-                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-                    <b style={{ fontSize: 14 }}>{c.name}</b>
-                    <span className={`pill ${measuring ? 'accent' : ''}`}>
-                      {measuring ? `${remaining}s restantes` : `${fmtAmps(c.min)}–${fmtAmps(c.max)}`}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0' }}>
-                    <Gauge label={c.name} value={v ?? 0} min={c.min} max={c.max} size={96}
-                      unknown={v === undefined || !Number.isFinite(v)} />
-                  </div>
-                  <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center', fontSize: 11 }}>
-                    <span>Esperado: <b>{fmtAmps(c.min)}–{fmtAmps(c.max)}</b></span>
-                    <span className={`pill ${compareValue == null ? '' : within ? 'on' : 'off'}`}>
-                      {compareValue == null ? 'N/D' : within ? 'DENTRO' : 'FUERA'}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)', minHeight: 32, marginTop: 4 }}>
-                    {last
-                      ? <>Último: <b>{last.value === null ? 'sin lectura' : `${last.value.toFixed(3)} A`}</b><br />{last.at} · {last.seconds} s · RAW {last.raw ?? '—'}</>
-                      : 'Sin prueba registrada'}
-                  </div>
-                  <div className="manual-hold-action">
-                    {measuring
-                      ? `Midiendo… ${remaining}s`
-                      : c.enabled
-                        ? `Mantén presionado · ${testSeconds}s`
-                        : 'Deshabilitado'}
-                  </div>
-                </HoldSurface>
-              );
-            })}
-            {!items.length && (
-              <div className="card" style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 32 }}>
-                <div className="page-title" style={{ fontSize: 18 }}>La receta no tiene componentes</div>
-                <p className="page-sub">Edite la receta y agregue componentes habilitados.</p>
-              </div>
-            )}
-          </div>
-        )}
       </SplitLayout>
 
       <AnimatePresence>

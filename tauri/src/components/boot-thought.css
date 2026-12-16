@@ -1,0 +1,360 @@
+/* Pantalla de arranque — Thought Line.
+   Ajustes visuales del BootGate sobre los tokens globales de la app. */
+
+.boot-gate.boot-gate-thought {
+  background:
+    radial-gradient(900px 520px at 20% 0%, var(--rail-2), transparent 62%),
+    var(--rail);
+}
+
+.boot-panel.thought {
+  width: min(780px, 96vw);
+  max-height: 94vh;
+  overflow: auto;
+  padding: 24px 28px 18px;
+  color: var(--on-rail);
+  background:
+    radial-gradient(520px 220px at 100% 0%, var(--rail-3), transparent 70%),
+    linear-gradient(160deg, var(--rail-2), var(--rail));
+  border: 1px solid var(--rail-3);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-md);
+}
+
+/* Cabecera: indicador vivo + reloj transcurrido */
+.thought-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.thought-logo {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  object-fit: contain;
+}
+.thought-live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  color: var(--on-rail);
+}
+.thought-live::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  box-shadow: 0 0 0 4px var(--rail-3);
+  animation: bootThoughtPulse 1.4s ease-in-out infinite;
+}
+.boot-panel.thought.is-done .thought-live::before {
+  background: var(--ok-line);
+  box-shadow: 0 0 0 4px var(--rail-3);
+  animation: none;
+}
+.thought-clock {
+  margin-left: auto;
+  flex: 0 0 auto;
+  color: var(--accent-2);
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+}
+.thought-sub {
+  margin: 0 0 16px;
+  color: var(--on-rail-muted);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+/* Cadena de etapas */
+.thought-track {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  margin: 0 0 16px;
+  padding: 6px 0 0;
+  list-style: none;
+  max-height: 96px;
+  overflow: hidden;
+  opacity: 1;
+  transition: max-height .3s ease, opacity .22s ease, margin .3s ease, padding .3s ease;
+}
+.thought-track::before,
+.thought-track::after {
+  content: "";
+  position: absolute;
+  top: 14px;
+  height: 1px;
+}
+.thought-track::before {
+  left: 10%;
+  right: 10%;
+  background: var(--rail-3);
+}
+.thought-track::after {
+  left: 10%;
+  width: var(--boot-progress, 0%);
+  background: linear-gradient(90deg, var(--accent-2), var(--ok-line));
+  transition: width .4s ease;
+}
+.boot-panel.thought.is-done .thought-track {
+  max-height: 0;
+  margin: 0;
+  padding-top: 0;
+  opacity: 0;
+}
+
+.thought-step {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  opacity: .45;
+  transition: opacity .25s ease, transform .25s ease;
+}
+.thought-step.is-active,
+.thought-step.is-done,
+.thought-step.is-warn,
+.thought-step.is-error {
+  opacity: 1;
+}
+.thought-step.is-active {
+  transform: translateY(-2px);
+}
+.thought-dot {
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--rail);
+  border: 1px solid var(--on-rail-muted);
+  color: var(--rail);
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+}
+.thought-step.is-done .thought-dot {
+  background: var(--ok-line);
+  border-color: var(--ok-line);
+}
+.thought-step.is-done .thought-dot::after {
+  content: "✓";
+}
+.thought-step.is-active .thought-dot {
+  border-color: var(--accent-2);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent-2) 16%, transparent);
+  animation: bootThoughtDot 1.4s ease-in-out infinite;
+}
+.thought-step.is-active .thought-dot::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-2);
+}
+.thought-step.is-warn .thought-dot {
+  background: var(--warn);
+  border-color: var(--warn);
+  color: var(--warn-bg);
+}
+.thought-step.is-warn .thought-dot::after {
+  content: "!";
+}
+.thought-step.is-error .thought-dot {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--bad-bg);
+}
+.thought-step.is-error .thought-dot::after {
+  content: "!";
+}
+.thought-step b {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--on-rail);
+  white-space: nowrap;
+}
+.thought-step small {
+  font-size: 9px;
+  color: var(--on-rail-muted);
+  white-space: nowrap;
+}
+
+/* Resumen plegado cuando la base local está lista */
+.thought-summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  border: 1px solid var(--ok-line);
+  border-radius: var(--r-sm);
+  background: var(--rail-3);
+  color: var(--ok-line);
+  font-size: 11.5px;
+  animation: bootThoughtIn .28s ease both;
+}
+.thought-summary b {
+  flex: 0 0 auto;
+  color: var(--ok-line);
+  font-size: 12px;
+}
+.thought-summary span {
+  min-width: 0;
+  color: var(--on-rail-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Detalle compacto de servicios */
+.thought-services {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-bottom: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rail-3);
+  color: var(--on-rail-muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+.thought-services span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.thought-services b {
+  margin-right: 5px;
+  color: var(--on-rail);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+/* Controles sobre panel oscuro */
+.boot-panel.thought .boot-actions {
+  gap: 8px;
+  margin-top: 2px;
+}
+.boot-panel.thought .btn {
+  background: var(--rail-3);
+  border-color: var(--rail-3);
+  color: var(--on-rail);
+}
+.boot-panel.thought .btn:hover {
+  background: var(--rail-2);
+  border-color: var(--on-rail-muted);
+}
+.boot-panel.thought .btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
+.boot-panel.thought .btn.primary:hover {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+}
+.boot-panel.thought .btn:focus-visible {
+  outline-color: var(--accent-2);
+}
+.boot-panel.thought .boot-foot {
+  margin-top: 12px;
+  border-top-color: var(--rail-3);
+  color: var(--on-rail-muted);
+}
+
+@keyframes bootThoughtPulse {
+  50% {
+    box-shadow: 0 0 0 7px var(--rail-3);
+  }
+}
+@keyframes bootThoughtDot {
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent-2) 4%, transparent);
+  }
+}
+@keyframes bootThoughtIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .boot-panel.thought {
+    padding: 18px 18px 14px;
+  }
+  .thought-live {
+    font-size: 13px;
+  }
+  .thought-step b {
+    font-size: 10px;
+  }
+  .thought-step small {
+    display: none;
+  }
+  .thought-services {
+    gap: 3px 12px;
+    font-size: 10px;
+  }
+  .boot-panel.thought .boot-actions {
+    justify-content: stretch;
+  }
+  .boot-panel.thought .boot-actions .btn {
+    flex: 1 1 140px;
+  }
+  .boot-panel.thought .boot-foot {
+    flex-direction: column;
+    gap: 3px;
+  }
+}
+
+@media (max-width: 440px) {
+  .thought-head {
+    gap: 8px;
+  }
+  .thought-live {
+    font-size: 12px;
+  }
+  .thought-clock {
+    font-size: 12px;
+  }
+  .thought-step b {
+    font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thought-live::before,
+  .thought-step.is-active .thought-dot {
+    animation: none;
+  }
+  .thought-track,
+  .thought-track::after,
+  .thought-step {
+    transition: none;
+  }
+}

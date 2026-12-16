@@ -537,6 +537,7 @@ fn run_electrical_inner(
         let pass = value >= min && value <= max;
         let mut snapshot = serde_json::Map::new();
         snapshot.insert(name.clone(), json!(value));
+        snapshot.insert("active_component".to_string(), json!(name));
         let _ = app.emit("test-values", Value::Object(snapshot));
         emit_logic(
             app,

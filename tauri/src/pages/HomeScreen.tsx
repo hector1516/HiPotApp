@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { BarcodeInput } from '../components/BarcodeInput';
-import { SplitLayout } from '../components/SplitLayout';
-import { PageHeader } from '../components/PageHeader';
 import { AUTO_STEPS, stepAt } from '../config/autoSteps';
+import './station-redesign.css';
+import { DeviceBackdrop } from '../components/DeviceBackdrop';
 
 function RailStep({ n, label, state }: { n: number; label: string; state: 'done' | 'now' | 'todo' }) {
   return (
-    <div className={`rail-step ${state}`}>
-      <span className="num">{state === 'done' ? '✓' : n}</span>
+    <div className={`station-step ${state}`}>
+      <span className="station-step-num">{state === 'done' ? '✓' : n}</span>
       <span>{label}</span>
     </div>
   );
@@ -44,172 +44,168 @@ export function HomeScreen({
     }
   }, [models]);
 
-  const aside = (
-    <>
-      <div>
-        <div className="rail-eyebrow">Estación de pruebas</div>
-        <h2 className="rail-title">Nueva unidad</h2>
-        <p className="rail-sub">
-          Selecciona el modelo, escanea serie y batch. La prueba inicia automáticamente con el batch.
-        </p>
-      </div>
-
-      <div className="rail-divider" />
-
-      <div className="rail-steps">
-        {AUTO_STEPS.map((s, i) => {
-          const n = i + 1;
-          const state = n < step ? 'done' : n === step ? 'now' : 'todo';
-          return <RailStep key={s.id} n={n} label={s.label} state={state} />;
-        })}
-      </div>
-
-      <div className="rail-divider" />
-
-      <div className="rail-kpi">
-        <span className="label">Modelo</span>
-        <span className="value">{recipe?.model ?? selectedModel ?? '—'}</span>
-      </div>
-      {step > 1 && (
-        <button className="btn sm" style={{ width: '100%' }} onClick={onChangeModel}>
-          Cambiar modelo
-        </button>
-      )}
-      <div className="rail-kpi">
-        <span className="label">Serie</span>
-        <span className="value">{serial || '—'}</span>
-      </div>
-      <div className="rail-kpi">
-        <span className="label">Batch</span>
-        <span className="value">{batch || '—'}</span>
-      </div>
-
-      <div className="rail-divider" />
-
-      <div className="image-card">
-        <img src="/IMG_0854.png" alt="Estación de pruebas HiPot" />
-      </div>
-
-      <div className="rail-actions">
-        <div className="rail-status" style={{ fontSize: 11, color: 'var(--on-rail-muted)' }}>
-          <span className="dot ok" />
-          <span>Los datos se guardan localmente</span>
-        </div>
-      </div>
-    </>
-  );
+  const subtitle =
+    step === 1
+      ? 'Elige el modelo de la lista de recetas. Se recordará el último usado.'
+      : 'El lector es keyboard-wedge: escanea o usa el teclado en pantalla.';
 
   return (
-    <SplitLayout aside={aside}>
-      <PageHeader
-        eyebrow={`Paso ${Math.min(step, AUTO_STEPS.length)} de ${AUTO_STEPS.length}`}
-        title={prompt}
-        subtitle={
-          step === 1
-            ? 'Elige el modelo de la lista de recetas. Se recordará el último usado.'
-            : 'El lector es keyboard-wedge: escanea o usa el teclado en pantalla.'
-        }
-      />
+    <div className="station-page station-home">
+      <DeviceBackdrop device="idle" />
+      <div className="station-aura" aria-hidden="true" />
 
-      {error && <div className="alert">{error}</div>}
+      <header className="station-head">
+        <div>
+          <div className="station-eyebrow">Estación de pruebas · Hipot</div>
+          <div className="station-title">Nueva unidad</div>
+        </div>
+        <div className="station-chips">
+          <span className={`station-chip ${hardwareReady ? 'ok' : 'bad'}`}>
+            {hardwareReady ? 'Sistema listo' : 'SQL sin conexión'}
+          </span>
+          {recipe && <span className="station-chip">{recipe.model}</span>}
+          <span className="station-chip warn">Paso {Math.min(step, AUTO_STEPS.length)}/{AUTO_STEPS.length}</span>
+        </div>
+      </header>
 
-      {step === 1 ? (
-        <motion.div className="card" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-          <div className="field">
-            <label>Modelo / receta</label>
-            <select
-              className="input"
-              value={modelChoice}
-              onChange={e => setModelChoice(e.target.value)}
-              disabled={!models.length}
-            >
-              {models.map((m: any) => (
-                <option key={m.id} value={m.model}>{m.model} — {m.name}</option>
-              ))}
-              {!models.length && <option value="">Sin recetas</option>}
-            </select>
+      <div className="station-body station-home-body">
+        <main className="station-main station-home-main">
+          <div className="station-step-count">
+            PASO {String(Math.min(step, AUTO_STEPS.length)).padStart(2, '0')}
+            <span> / {String(AUTO_STEPS.length).padStart(2, '0')}</span>
           </div>
-          <button
-            className="btn primary lg"
-            style={{ marginTop: 14 }}
-            disabled={!modelChoice}
-            onClick={() => onSelectModel(modelChoice)}
-          >
-            Continuar con {modelChoice || 'modelo'}
-          </button>
-          {!models.length && (
-            <div className="alert warn" style={{ marginTop: 14 }}>
-              No hay recetas dadas de alta. Cree una en Configuración → Recetas.
+          <h1 className="station-prompt">{prompt}</h1>
+          <p className="station-prompt-sub">{subtitle}</p>
+
+          {error && <div className="alert">{error}</div>}
+
+          {step === 1 ? (
+            <motion.div
+              className="station-form"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              <div className="station-field">
+                <label>Modelo / receta</label>
+                <select
+                  className="input"
+                  value={modelChoice}
+                  onChange={e => setModelChoice(e.target.value)}
+                  disabled={!models.length}
+                >
+                  {models.map((m: any) => (
+                    <option key={m.id} value={m.model}>{m.model} — {m.name}</option>
+                  ))}
+                  {!models.length && <option value="">Sin recetas</option>}
+                </select>
+              </div>
+              <button
+                className="btn primary lg"
+                style={{ width: '100%', marginTop: 12 }}
+                disabled={!modelChoice}
+                onClick={() => onSelectModel(modelChoice)}
+              >
+                Continuar con {modelChoice || 'modelo'}
+              </button>
+              {!models.length && (
+                <div className="alert warn" style={{ marginTop: 12 }}>
+                  No hay recetas dadas de alta. Cree una en Configuración → Recetas.
+                </div>
+              )}
+            </motion.div>
+          ) : step <= 3 ? (
+            <motion.div
+              className="station-scan"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              <BarcodeInput
+                label=""
+                onScan={step === 2 ? onScanSerial : onScanBatch}
+                autoFocus
+              />
+              <div className="station-scan-hints">
+                <span className="pill">Enter para confirmar</span>
+                <span className="pill">El código se normaliza a MAYÚSCULAS</span>
+              </div>
+            </motion.div>
+          ) : (
+            <div className="alert warn" style={{ marginTop: 18 }}>
+              <span>Iniciando prueba…</span>
             </div>
           )}
-        </motion.div>
-      ) : step <= 3 ? (
-        <motion.div className="card" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-          <div className="scan-zone">
-            <BarcodeInput
-              label=""
-              onScan={step === 2 ? onScanSerial : onScanBatch}
-              autoFocus
-            />
-          </div>
-          <div className="row" style={{ marginTop: 14, color: 'var(--muted)', fontSize: 12 }}>
-            <span className="pill">Enter para confirmar</span>
-            <span className="pill">El código se normaliza a MAYÚSCULAS</span>
-          </div>
-        </motion.div>
-      ) : (
-        <div className="alert warn">
-          <span>Iniciando prueba…</span>
-        </div>
-      )}
+        </main>
 
-      {recipe && (
-        <motion.div
-          className="card"
-          style={{ marginTop: 16 }}
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, delay: 0.05 }}
-        >
-          <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-            <h3 style={{ margin: 0 }}>Receta · {recipe.model}</h3>
-            <div className="row">
-              <span className="pill accent">{recipe.model}</span>
-              {serial && <span className="pill">Serie: {serial}</span>}
-              {batch && <span className="pill">Batch: {batch}</span>}
+        <aside className="station-side">
+          <div className="station-side-block">
+            <div className="station-side-title">Secuencia</div>
+            <div className="station-steps">
+              {AUTO_STEPS.map((s, i) => {
+                const n = i + 1;
+                const state = n < step ? 'done' : n === step ? 'now' : 'todo';
+                return <RailStep key={s.id} n={n} label={s.label} state={state} />;
+              })}
             </div>
           </div>
-          <div className="row" style={{ marginBottom: 10 }}>
-            {(recipe.hipot_voltage ?? 0) > 0 && (recipe.hipot_current_max ?? 0) > 0 ? (
-              <>
-                <span className="pill warn">Hipot: {recipe.hipot_voltage} V</span>
-                <span className="pill">I máx: {recipe.hipot_current_max} mA</span>
-                <span className="pill">Tiempo: {recipe.hipot_time ?? 10} s</span>
-              </>
-            ) : (
-              <span className="pill warn">Hipot sin configurar</span>
+
+          <div className="station-side-block">
+            <div className="station-side-title">Unidad</div>
+            <div className="station-recipe-mini">
+              <div className="station-meta-line">
+                <span className="station-side-label">Modelo</span>
+                <span className="station-side-value">{recipe?.model ?? selectedModel ?? '—'}</span>
+              </div>
+              <div className="station-meta-line">
+                <span className="station-side-label">Serie</span>
+                <span className="station-side-value">{serial || '—'}</span>
+              </div>
+              <div className="station-meta-line">
+                <span className="station-side-label">Batch</span>
+                <span className="station-side-value">{batch || '—'}</span>
+              </div>
+            </div>
+            {step > 1 && (
+              <button className="btn sm" style={{ width: '100%', marginTop: 9 }} onClick={onChangeModel}>
+                Cambiar modelo
+              </button>
             )}
           </div>
-          <div className="table-wrap">
-            <table className="grid">
-              <thead>
-                <tr><th>Componente</th><th>Voltaje</th><th>Mín</th><th>Máx</th><th>En prueba</th></tr>
-              </thead>
-              <tbody>
+
+          {recipe && (
+            <div className="station-side-block">
+              <div className="station-recipe-head">
+                <b>Receta · {recipe.model}</b>
+                <span>
+                  {(recipe.hipot_voltage ?? 0) > 0 && (recipe.hipot_current_max ?? 0) > 0
+                    ? `Hipot ${recipe.hipot_voltage} V · ${recipe.hipot_current_max} mA`
+                    : 'Hipot omitido'}
+                </span>
+              </div>
+              <div className="station-recipe-mini">
                 {(recipe.components ?? []).map((c: any) => (
-                  <tr key={c.name} style={{ opacity: c.enabled ? 1 : 0.5 }}>
-                    <td><b>{c.name}</b></td>
-                    <td>{c.voltage}</td>
-                    <td className="mono">{c.min}</td>
-                    <td className="mono">{c.max}</td>
-                    <td>{c.enabled ? <span className="pill on">Sí</span> : <span className="pill">—</span>}</td>
-                  </tr>
+                  <div key={c.name} className={`station-recipe-row ${c.enabled ? '' : 'off'}`}>
+                    <b>{c.name}</b>
+                    <span>{c.voltage} V · {c.min}–{c.max} A</span>
+                    <em className={c.enabled ? 'on' : ''}>{c.enabled ? 'ON' : '—'}</em>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+                {!(recipe.components ?? []).length && (
+                  <div className="station-note">Sin componentes configurados.</div>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="station-side-block" style={{ marginTop: 'auto' }}>
+            <div className="station-note">
+              <span className="dot ok" />
+              <span>Los datos se guardan localmente.</span>
+            </div>
           </div>
-        </motion.div>
-      )}
-    </SplitLayout>
+        </aside>
+      </div>
+    </div>
   );
 }

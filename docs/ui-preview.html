@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HiPotApp · Preview de rediseño</title>
+  <style>
+    :root {
+      --ink: #070b12;
+      --ink-2: #0d1420;
+      --ink-3: #121c2c;
+      --panel: #101a29;
+      --paper: #f5f7fa;
+      --paper-2: #e8edf4;
+      --line: rgba(255,255,255,.12);
+      --line-dark: #d5deea;
+      --text: #eef4ff;
+      --muted: #8b9bb2;
+      --muted-dark: #64748b;
+      --orange: #f59e0b;
+      --orange-2: #ffbf47;
+      --green: #4ade80;
+      --green-soft: rgba(74, 222, 128, .14);
+      --red: #fb7185;
+      --red-soft: rgba(251, 113, 133, .14);
+      --blue: #7dd3fc;
+      --shadow: 0 28px 80px rgba(0,0,0,.36);
+      --r: 18px;
+    }
+    * { box-sizing: border-box; }
+    html { background: #05080d; }
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(1200px 700px at 90% -10%, rgba(245,158,11,.13), transparent 60%),
+        radial-gradient(900px 600px at 0% 20%, rgba(56,189,248,.08), transparent 60%),
+        #05080d;
+      font-family: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
+      line-height: 1.4;
+      font-variant-numeric: tabular-nums;
+    }
+    button, input, select { font: inherit; }
+    .page-head {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 34px 22px 14px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .kicker { color: var(--orange); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; font-weight: 800; }
+    h1 { margin: 5px 0 4px; font-size: clamp(28px, 4vw, 46px); letter-spacing: -.045em; line-height: 1; }
+    .sub { color: var(--muted); margin: 0; max-width: 720px; font-size: 13px; }
+    .mode-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+    .mode-buttons button {
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,.04);
+      color: var(--muted);
+      border-radius: 9px;
+      padding: 8px 11px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .mode-buttons button:hover { color: var(--text); border-color: rgba(255,255,255,.28); }
+    .mode-buttons button.active { color: var(--ink); background: var(--orange); border-color: var(--orange); font-weight: 800; }
+    .section {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 18px 22px 42px;
+    }
+    .section-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+    .section-head h2 { margin: 0; font-size: 22px; letter-spacing: -.03em; }
+    .section-head p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+    .section-tag { color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; font-weight: 800; }
+    .frame {
+      position: relative;
+      overflow: hidden;
+      background: var(--ink);
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+    }
+    .frame::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+      background-size: 42px 42px;
+      pointer-events: none;
+      mask-image: linear-gradient(180deg, rgba(0,0,0,.6), transparent 75%);
+    }
+    .station { min-height: 690px; padding: 0; }
+    .station-top {
+      position: relative;
+      z-index: 2;
+      min-height: 66px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 22px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(7,11,18,.72);
+      backdrop-filter: blur(12px);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; letter-spacing: -.04em; font-size: 20px; }
+    .brand img { width: 34px; height: 34px; object-fit: contain; }
+    .brand em { font-style: normal; color: var(--orange); }
+    .top-status { display: flex; gap: 6px; flex-wrap: wrap; margin-left: 8px; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 24px;
+      padding: 3px 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .8; }
+    .chip.ok { color: var(--green); border-color: rgba(74,222,128,.28); }
+    .chip.warn { color: var(--orange-2); border-color: rgba(245,158,11,.28); }
+    .chip.bad { color: var(--red); border-color: rgba(251,113,133,.28); }
+    .top-spacer { flex: 1; }
+    .icon-bar { display: flex; gap: 4px; }
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .icon-btn:hover, .icon-btn:focus-visible { color: var(--text); border-color: var(--line); background: rgba(255,255,255,.04); outline: none; }
+    .icon-btn svg { width: 19px; height: 19px; }
+    .station-body { position: relative; z-index: 1; min-height: 624px; display: grid; grid-template-rows: 1fr auto; padding: 30px 34px 24px; }
+    .station-hero { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; position: relative; }
+    .watermark {
+      position: absolute;
+      right: -40px;
+      bottom: -80px;
+      width: 520px;
+      opacity: .035;
+      filter: grayscale(1);
+      pointer-events: none;
+      user-select: none;
+    }
+    .process-eyebrow { color: var(--orange); font-size: 11px; letter-spacing: .22em; text-transform: uppercase; font-weight: 800; }
+    .station-state { margin-top: 2px; font-size: clamp(28px, 4vw, 48px); font-weight: 800; letter-spacing: .04em; color: var(--muted); }
+    .station-state.run { color: var(--orange); }
+    .station-state.pass { color: var(--green); }
+    .station-state.fail { color: var(--red); }
+    .hero-value {
+      font-size: clamp(92px, 14vw, 180px);
+      line-height: .93;
+      font-weight: 900;
+      letter-spacing: -.08em;
+      color: var(--text);
+      margin-top: 4px;
+    }
+    .hero-value span { font-size: .24em; letter-spacing: -.02em; font-weight: 800; color: var(--muted); margin-left: 8px; }
+    .pass .hero-value { color: var(--green); }
+    .fail .hero-value { color: var(--red); }
+    .hero-current { margin-top: 2px; font-size: clamp(28px, 4vw, 46px); font-weight: 700; color: var(--muted); }
+    .hero-current b { color: var(--text); font-weight: 800; }
+    .hero-timer {
+      --p: 70%;
+      width: 92px;
+      height: 92px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      margin-top: 14px;
+      background: conic-gradient(var(--orange) var(--p), rgba(255,255,255,.08) 0);
+      position: relative;
+      color: var(--text);
+      font-weight: 900;
+      font-size: 22px;
+    }
+    .hero-timer::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--ink); }
+    .hero-timer span { position: relative; }
+    .hero-timer small { position: absolute; bottom: 20px; font-size: 8px; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+    .pass .hero-timer, .fail .hero-timer { background: conic-gradient(var(--green) 100%, rgba(255,255,255,.08) 0); }
+    .fail .hero-timer { background: conic-gradient(var(--red) 100%, rgba(255,255,255,.08) 0); }
+    .station-foot {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 20px;
+      border-top: 1px solid var(--line);
+      padding-top: 14px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .discreet-grid { display: flex; gap: 20px; flex-wrap: wrap; }
+    .discreet-grid div span { display: block; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #64748b; margin-bottom: 2px; }
+    .discreet-grid div b { color: #b8c6db; font-weight: 700; }
+    .station-state-demo { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 0; }
+    .demo-btn { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 8px; padding: 6px 9px; cursor: pointer; font-size: 11px; }
+    .demo-btn:hover { color: var(--text); }
+    .demo-btn.active { background: var(--orange); color: var(--ink); border-color: var(--orange); font-weight: 800; }
+    .boot-wrap { position: relative; min-height: 520px; display: grid; place-items: center; padding: 34px; }
+    .boot-bg { position: absolute; inset: 0; background: linear-gradient(180deg, #0b111b, #070b12); opacity: .92; }
+    .boot-bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(500px 260px at 50% 55%, rgba(245,158,11,.1), transparent 70%); }
+    .boot-card {
+      position: relative;
+      width: min(720px, 92%);
+      padding: 26px 28px;
+      background: rgba(16,26,41,.72);
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 18px;
+      box-shadow: 0 24px 70px rgba(0,0,0,.44);
+      backdrop-filter: blur(18px);
+    }
+    .boot-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .boot-head img { width: 44px; height: 44px; object-fit: contain; }
+    .boot-title { font-size: 22px; font-weight: 900; letter-spacing: -.03em; }
+    .boot-title em { font-style: normal; color: var(--orange); }
+    .boot-sub { color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+    .boot-main { display: grid; grid-template-columns: 150px 1fr; gap: 22px; align-items: center; }
+    .boot-ring {
+      width: 128px;
+      height: 128px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: conic-gradient(var(--orange) 68%, rgba(255,255,255,.08) 0);
+      position: relative;
+      font-size: 28px;
+      font-weight: 900;
+    }
+    .boot-ring::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: #101a29; }
+    .boot-ring span { position: relative; }
+    .boot-ring small { position: absolute; bottom: 28px; font-size: 8px; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; }
+    .boot-services { display: grid; gap: 5px; }
+    .service { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 9px; border: 1px solid rgba(255,255,255,.08); border-radius: 7px; font-size: 11px; color: var(--muted); }
+    .service b { color: #c5d2e4; font-weight: 700; }
+    .service .s-ok { color: var(--green); }
+    .service .s-wait { color: var(--orange-2); }
+    .boot-foot { margin-top: 16px; display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 10px; color: var(--muted); font-size: 10px; }
+    .window-chrome {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 42px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--line);
+      background: #0b111b;
+      color: #aebbd0;
+      font-size: 12px;
+    }
+    .window-dots { display: flex; gap: 5px; }
+    .window-dots i { width: 8px; height: 8px; border-radius: 50%; background: #334155; display: block; }
+    .window-dots i:nth-child(1) { background: #fb7185; }
+    .window-dots i:nth-child(2) { background: #f59e0b; }
+    .window-dots i:nth-child(3) { background: #4ade80; }
+    .manual { min-height: 690px; }
+    .manual-body { display: grid; grid-template-columns: .9fr 1.6fr; gap: 18px; padding: 22px; }
+    .manual-hipot { position: relative; overflow: hidden; border: 1px solid rgba(245,158,11,.28); border-radius: 14px; background: radial-gradient(500px 300px at 20% 0%, rgba(245,158,11,.14), transparent 70%), #0d1420; padding: 22px; display: flex; flex-direction: column; justify-content: center; }
+    .manual-hipot .eyebrow { color: var(--orange); }
+    .manual-hipot .val { font-size: clamp(64px, 7vw, 106px); font-weight: 900; line-height: .9; letter-spacing: -.07em; margin-top: 14px; }
+    .manual-hipot .val span { font-size: .26em; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
+    .manual-hipot .mA { font-size: 27px; color: var(--muted); margin-top: 8px; }
+    .manual-hipot .mA b { color: var(--text); }
+    .manual-hipot .pass-badge { margin-top: 18px; align-self: flex-start; color: var(--green); border: 1px solid rgba(74,222,128,.35); background: var(--green-soft); padding: 6px 12px; border-radius: 999px; font-weight: 800; letter-spacing: .1em; font-size: 11px; }
+    .manual-note { margin-top: auto; padding-top: 18px; color: var(--muted); font-size: 10px; }
+    .device-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+    .device-card { position: relative; overflow: hidden; min-height: 150px; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: #0d1420; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+    .device-card::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(180deg, transparent, rgba(245,158,11,.22)); pointer-events: none; }
+    .device-card.hot::after { height: 62%; }
+    .device-card.hot { border-color: rgba(245,158,11,.45); }
+    .device-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .device-top b { font-size: 12px; letter-spacing: .06em; }
+    .device-top small { color: var(--muted); font-size: 9px; }
+    .device-gauge { width: 72px; height: 72px; border-radius: 50%; border: 8px solid #1b293c; border-top-color: var(--orange); margin: 8px auto 2px; display: grid; place-items: center; color: var(--text); font-weight: 900; font-size: 12px; }
+    .device-value { text-align: center; color: var(--muted); font-size: 10px; }
+    .device-value b { display: block; color: var(--text); font-size: 16px; }
+    .device-active { margin-top: auto; padding-top: 7px; border-top: 1px solid rgba(255,255,255,.08); color: var(--orange); font-size: 10px; text-align: center; font-weight: 800; }
+    .admin-frame { min-height: 560px; background: var(--paper); color: #142033; }
+    .admin-frame .window-chrome { background: #e8edf4; color: #475569; border-color: #d5deea; }
+    .admin-body { display: grid; grid-template-columns: 190px 1fr; min-height: 520px; }
+    .admin-nav { background: #0f172a; color: #8493a8; padding: 14px 10px; }
+    .admin-nav .nav-title { color: #fff; font-weight: 900; font-size: 17px; padding: 0 8px 14px; }
+    .admin-nav .group { color: #64748b; font-size: 9px; letter-spacing: .16em; text-transform: uppercase; padding: 13px 8px 5px; }
+    .admin-nav a { display: block; color: #8493a8; text-decoration: none; font-size: 11px; padding: 7px 9px; border-radius: 6px; border-left: 2px solid transparent; }
+    .admin-nav a.active { color: #fff; background: rgba(245,158,11,.16); border-left-color: var(--orange); }
+    .admin-content { padding: 22px; }
+    .admin-content h3 { margin: 0 0 4px; font-size: 22px; letter-spacing: -.03em; }
+    .admin-content p { margin: 0 0 14px; font-size: 11px; color: #64748b; }
+    .admin-toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+    .admin-toolbar input { flex: 1; min-height: 38px; border: 1px solid #d5deea; border-radius: 8px; background: #fff; padding: 0 10px; }
+    .admin-toolbar button { border: 0; background: #0f172a; color: #fff; border-radius: 8px; padding: 0 14px; font-size: 11px; font-weight: 800; }
+    .admin-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #d5deea; border-radius: 10px; overflow: hidden; font-size: 11px; }
+    .admin-table th { text-align: left; background: #f8fafc; color: #64748b; letter-spacing: .1em; text-transform: uppercase; font-size: 9px; padding: 9px 10px; }
+    .admin-table td { border-top: 1px solid #e8edf4; padding: 10px; }
+    .admin-table b { font-size: 12px; }
+    .status-pill { display: inline-block; padding: 3px 7px; border-radius: 999px; font-size: 9px; font-weight: 800; }
+    .status-pill.ok { background: #eaf8ef; color: #15803d; }
+    .status-pill.wait { background: #fff8e6; color: #a16207; }
+    .admin-alert { display: flex; align-items: center; gap: 8px; background: #fff8e6; border: 1px solid #f5d48b; color: #a16207; border-radius: 8px; padding: 9px 11px; margin-bottom: 10px; font-size: 11px; }
+    .notes { max-width: 1240px; margin: 0 auto; padding: 0 22px 60px; color: var(--muted); font-size: 12px; }
+    .notes strong { color: var(--text); }
+    @media (max-width: 800px) {
+      .station-body { padding: 20px 16px; }
+      .station-top { padding: 10px 12px; }
+      .top-status { display: none; }
+      .manual-body { grid-template-columns: 1fr; }
+      .device-grid { grid-template-columns: repeat(2, 1fr); }
+      .admin-body { grid-template-columns: 1fr; }
+      .admin-nav { display: none; }
+      .boot-main { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <header class="page-head">
+    <div>
+      <div class="kicker">HiPotApp · Previews conceptuales</div>
+      <h1>Una estación, no un panel de administración.</h1>
+      <p class="sub">Propuesta visual para la nueva pantalla full bleed, el arranque compacto, la ventana Manual y el nuevo estilo de Administración. No es la app funcional.</p>
+    </div>
+    <div class="mode-buttons" role="group" aria-label="Estados de preview">
+      <button class="active" data-scroll="station">Estación</button>
+      <button data-scroll="boot">Boot</button>
+      <button data-scroll="manual">Manual</button>
+      <button data-scroll="admin">Admin</button>
+    </div>
+  </header>
+
+  <section class="section" id="station">
+    <div class="section-head">
+      <div>
+        <div class="section-tag">APP-STATION · pantalla principal</div>
+        <h2>El proceso ocupa la pantalla</h2>
+        <p>Valores del Hipot grandes, estado legible a distancia, opciones secundarias discretas.</p>
+      </div>
+      <div class="station-state-demo" aria-label="Simular estado">
+        <button class="demo-btn" data-state="idle">IDLE</button>
+        <button class="demo-btn active" data-state="run">MIDIENDO</button>
+        <button class="demo-btn" data-state="pass">PASS</button>
+        <button class="demo-btn" data-state="fail">FAIL</button>
+      </div>
+    </div>
+
+    <div class="frame station" id="stationFrame">
+      <div class="station-top">
+        <div class="brand"><img src="../tauri/public/logo.png" alt="" /> HiPot<em>App</em></div>
+        <div class="top-status">
+          <span class="chip ok">PLC en línea</span>
+          <span class="chip ok">Hipot listo</span>
+          <span class="chip ok">SQL local</span>
+        </div>
+        <div class="top-spacer"></div>
+        <div class="icon-bar" aria-label="Opciones">
+          <button class="icon-btn" title="Manual"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="8"/></svg></button>
+          <button class="icon-btn" title="Historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></button>
+          <button class="icon-btn" title="Reimprimir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 9V4h10v5M7 17H5v-6h14v6h-2"/><path d="M7 14h10v4H7z"/></svg></button>
+          <button class="icon-btn" title="Configuración"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.7 1.7-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V20h-2.4v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L7.9 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H6.6v-2.4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L7.9 8.6l1.7-1.7.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6V5.6h2.4v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.7 1.7-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.1V14h-.1a1.7 1.7 0 0 0-1.6 1z"/></svg></button>
+        </div>
+      </div>
+      <div class="station-body">
+        <div class="station-hero">
+          <img class="watermark" src="../tauri/public/logo.png" alt="" />
+          <div class="process-eyebrow">Prueba automática · Hipot</div>
+          <div class="station-state run" data-live-state>MIDIENDO</div>
+          <div class="hero-value" data-live-value>1.50<span>kV</span></div>
+          <div class="hero-current"><b data-live-current>4.216</b> mA</div>
+          <div class="hero-timer" style="--p:70%"><span data-live-timer>10</span><small>seg</small></div>
+        </div>
+        <div class="station-foot">
+          <div class="discreet-grid">
+            <div><span>Receta</span><b>RL-120</b></div>
+            <div><span>Serie</span><b>SN-001</b></div>
+            <div><span>Lote</span><b>BATCH-001</b></div>
+            <div><span>Voltaje</span><b>120 V</b></div>
+          </div>
+          <div>Hipot 3865 · <span data-live-foot>prueba en curso</span></div>
+        </div>
+      </div>
+    </div>
+    <p class="notes" style="padding:10px 0 0"><strong>Idea:</strong> las opciones históricas ya no viven como botones grandes en la barra. Se abren desde iconos discretos y en ventanas nuevas.</p>
+  </section>
+
+  <section class="section" id="boot">
+    <div class="section-head">
+      <div>
+        <div class="section-tag">APP-BOOT · overlay</div>
+        <h2>Arranque compacto y transparente</h2>
+        <p>Monitorea servicios sin iniciarlos. Sin ventanas de CMD.</p>
+      </div>
+      <span class="chip warn">Monitoreo</span>
+    </div>
+    <div class="frame boot-wrap">
+      <div class="boot-bg"></div>
+      <div class="boot-card">
+        <div class="boot-head">
+          <img src="../tauri/public/logo.png" alt="" />
+          <div><div class="boot-title">HiPot<em>App</em></div><div class="boot-sub">Estación de pruebas · inicio</div></div>
+        </div>
+        <div class="boot-main">
+          <div class="boot-ring"><span>68%</span><small>arranque</small></div>
+          <div class="boot-services">
+            <div class="service"><b>Aplicación</b><span class="s-ok">lista</span></div>
+            <div class="service"><b>SQL Express</b><span class="s-wait">iniciando</span></div>
+            <div class="service"><b>HiPotDB</b><span class="s-wait">verificando</span></div>
+            <div class="service"><b>SQL Browser</b><span class="s-ok">en ejecución</span></div>
+            <div class="service"><b>Servidor remoto</b><span>modo local</span></div>
+          </div>
+        </div>
+        <div class="boot-foot"><span>No se inicia nada desde aquí; solo se monitorea.</span><span>00:12</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="manual">
+    <div class="section-head">
+      <div>
+        <div class="section-tag">APP-MANUAL · ventana nueva</div>
+        <h2>Hipot y dispositivos, sin el resto</h2>
+        <p>La tarjeta completa es el botón; el relleno líquido aparece al mantenerla presionada.</p>
+      </div>
+      <span class="chip ok">Ventana independiente</span>
+    </div>
+    <div class="frame manual">
+      <div class="window-chrome"><span class="window-dots"><i></i><i></i><i></i></span><span>Manual · Estación de pruebas</span><span class="top-spacer"></span><span>ESC</span></div>
+      <div class="manual-body">
+        <div class="manual-hipot">
+          <div class="eyebrow">Hipot 3865 · Manual</div>
+          <div class="val">1.50<span>kV</span></div>
+          <div class="mA"><b>4.216</b> mA</div>
+          <div class="pass-badge">PASS</div>
+          <div class="manual-note">RL-120 · 120 V · tiempo 10 s<br />Mantén presionada una tarjeta para probar.</div>
+        </div>
+        <div class="device-grid">
+          <div class="device-card hot"><div class="device-top"><b>FAN</b><small>Q0.5</small></div><div class="device-gauge">0.45</div><div class="device-value"><b>0.450 A</b>DENTRO</div><div class="device-active">Mantén presionado · 20 s</div></div>
+          <div class="device-card"><div class="device-top"><b>DOOR</b><small>Q1.0</small></div><div class="device-gauge">2.10</div><div class="device-value"><b>2.100 A</b>DENTRO</div><div class="device-active">Mantén presionado · 20 s</div></div>
+          <div class="device-card"><div class="device-top"><b>FRAME</b><small>Q0.7</small></div><div class="device-gauge">0.80</div><div class="device-value"><b>0.800 A</b>DENTRO</div><div class="device-active">Mantén presionado · 20 s</div></div>
+          <div class="device-card"><div class="device-top"><b>DRAIN</b><small>Q1.1</small></div><div class="device-gauge">2.02</div><div class="device-value"><b>2.020 A</b>DENTRO</div><div class="device-active">Mantén presionado · 20 s</div></div>
+          <div class="device-card"><div class="device-top"><b>DEFROST</b><small>Q2.0</small></div><div class="device-gauge">0.84</div><div class="device-value"><b>0.840 A</b>DENTRO</div><div class="device-active">Mantén presionado · 20 s</div></div>
+          <div class="device-card"><div class="device-top"><b>LIGHT</b><small>Q0.6</small></div><div class="device-gauge">0.32</div><div class="device-value"><b>0.320 A</b>DENTRO</div><div class="device-active">Mantén presionado · 20 s</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="admin">
+    <div class="section-head">
+      <div>
+        <div class="section-tag">ADM-RECIPES · ventana nueva</div>
+        <h2>Administración con el mismo lenguaje</h2>
+        <p>Sin códigos técnicos en la cara principal; alertas humanas y datos claros.</p>
+      </div>
+      <span class="chip">Ventana independiente</span>
+    </div>
+    <div class="frame admin-frame">
+      <div class="window-chrome"><span class="window-dots"><i></i><i></i><i></i></span><span>Administración · Recetas</span></div>
+      <div class="admin-body">
+        <nav class="admin-nav">
+          <div class="nav-title">Panel de control</div>
+          <div class="group">Operación</div>
+          <a class="active" href="#admin">Recetas</a><a href="#admin">Etiquetas</a>
+          <div class="group">Hardware</div>
+          <a href="#admin">PLC</a><a href="#admin">Calibración</a><a href="#admin">Salidas</a><a href="#admin">Mapeo</a><a href="#admin">Hipot</a>
+          <div class="group">Datos</div>
+          <a href="#admin">BD</a><a href="#admin">Logs</a>
+          <div class="group">Sistema</div>
+          <a href="#admin">Usuarios</a><a href="#admin">Sistema</a>
+        </nav>
+        <div class="admin-content">
+          <h3>Recetas</h3>
+          <p>Modelos, componentes, rangos y parámetros Hipot.</p>
+          <div class="admin-toolbar"><input placeholder="Buscar modelo" /><button>+ Nueva receta</button></div>
+          <div class="admin-alert">Los cambios se aplican al siguiente ciclo, no durante una prueba.</div>
+          <table class="admin-table">
+            <thead><tr><th>Modelo</th><th>Nombre</th><th>Hipot</th><th>Estado</th><th></th></tr></thead>
+            <tbody>
+              <tr><td><b>RL-120</b></td><td>Consumos RL 120 VAC</td><td>1500 V · 5 mA · 10 s</td><td><span class="status-pill ok">Activa</span></td><td>Editar</td></tr>
+              <tr><td><b>RL-220</b></td><td>Consumos RL 220 VAC</td><td>1500 V · 5 mA · 10 s</td><td><span class="status-pill ok">Activa</span></td><td>Editar</td></tr>
+              <tr><td><b>TEST-110</b></td><td>Prueba 110 V sin Hipot</td><td><span class="status-pill wait">Hipot omitido</span></td><td><span class="status-pill ok">Activa</span></td><td>Editar</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="notes">
+    <p><strong>Nota:</strong> este preview es conceptual. No ejecuta la app real ni cambia el backend. Las decisiones por pantalla se capturan en <code>docs/ui-review.html</code>.</p>
+  </div>
+
+  <script>
+    const station = document.getElementById('stationFrame');
+    const stateLabels = { idle: 'LISTO', run: 'MIDIENDO', pass: 'PASS', fail: 'FAIL' };
+    const footLabels = { idle: 'esperando unidad', run: 'prueba en curso', pass: 'prueba aprobada', fail: 'prueba rechazada' };
+    const demo = [...document.querySelectorAll('[data-state]')];
+    demo.forEach(btn => btn.addEventListener('click', () => {
+      demo.forEach(b => b.classList.toggle('active', b === btn));
+      const s = btn.dataset.state;
+      station.classList.remove('pass', 'fail');
+      if (s === 'pass' || s === 'fail') station.classList.add(s);
+      const state = station.querySelector('[data-live-state]');
+      state.textContent = stateLabels[s];
+      state.className = 'station-state' + (s === 'run' ? ' run' : s === 'pass' ? ' pass' : s === 'fail' ? ' fail' : '');
+      station.querySelector('[data-live-foot]').textContent = footLabels[s];
+      station.querySelector('[data-live-value]').innerHTML = s === 'idle' ? '—<span>V</span>' : '1.50<span>kV</span>';
+      station.querySelector('[data-live-current]').textContent = s === 'idle' ? '—' : '4.216';
+      station.querySelector('[data-live-timer]').textContent = s === 'idle' ? '—' : s === 'pass' ? '0' : '10';
+    }));
+    document.querySelectorAll('[data-scroll]').forEach(btn => btn.addEventListener('click', () => {
+      document.getElementById(btn.dataset.scroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+  </script>
+</body>
+</html>

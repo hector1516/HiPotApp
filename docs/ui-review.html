@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HiPotApp · Revisión de pantallas y modo automático</title>
+  <style>
+    :root {
+      --bg: #eef2f7;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --line: #d8e1ec;
+      --text: #142033;
+      --muted: #64748b;
+      --rail: #0f172a;
+      --rail-2: #162033;
+      --accent: #e8930c;
+      --accent-soft: #fff6e6;
+      --ok: #15803d;
+      --ok-bg: #eaf8ef;
+      --bad: #b91c1c;
+      --bad-bg: #fdecec;
+      --warn: #a16207;
+      --warn-bg: #fff8e6;
+      --shadow: 0 8px 28px rgba(15, 23, 42, .09);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+    button, select, textarea { font: inherit; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: linear-gradient(180deg, var(--rail), var(--rail-2));
+      color: #fff;
+      padding: 14px 22px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; letter-spacing: -.02em; }
+    .brand img { width: 38px; height: 38px; object-fit: contain; }
+    .brand span { color: var(--accent); }
+    .topbar .spacer { flex: 1; }
+    .topbar button {
+      border: 1px solid rgba(255,255,255,.18);
+      background: rgba(255,255,255,.06);
+      color: #fff;
+      border-radius: 9px;
+      padding: 9px 13px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .topbar button:hover { background: rgba(255,255,255,.13); }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 80px; }
+    .intro, .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: -.03em; }
+    h2 { margin: 0 0 6px; font-size: 22px; letter-spacing: -.02em; }
+    h3 { margin: 0 0 6px; font-size: 16px; }
+    p { margin: 6px 0; }
+    .eyebrow {
+      text-transform: uppercase;
+      letter-spacing: .14em;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .muted { color: var(--muted); }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .pill.ok { background: var(--ok-bg); color: var(--ok); border-color: #b7e0c4; }
+    .pill.warn { background: var(--warn-bg); color: var(--warn); border-color: #f5d48b; }
+    .pill.bad { background: var(--bad-bg); color: var(--bad); border-color: #efc0c0; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
+    }
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px 8px;
+    }
+    .card-head b { font-size: 14px; }
+    .card-head code {
+      font-size: 11px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 2px 6px;
+      color: var(--muted);
+    }
+    .shot {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      object-position: top left;
+      background: var(--surface-2);
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .card-body .desc { font-size: 12px; color: var(--muted); min-height: 34px; }
+    .review-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .review-row select {
+      min-height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface-2);
+      padding: 5px 8px;
+      font-size: 12px;
+      color: var(--text);
+    }
+    .review-row textarea {
+      width: 100%;
+      min-height: 58px;
+      resize: vertical;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 12px;
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .screen-note { font-size: 11px; color: var(--muted); }
+    .flow {
+      display: grid;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .flow-step {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface-2);
+    }
+    .flow-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--rail);
+      color: #fff;
+      font-weight: 900;
+      font-size: 12px;
+    }
+    .flow-step b { display: block; font-size: 13px; }
+    .flow-step small { color: var(--muted); font-size: 12px; }
+    .branches {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .branch {
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      font-size: 12px;
+    }
+    .branch.bad { border-left-color: var(--bad); background: var(--bad-bg); }
+    .branch.ok { border-left-color: var(--ok); background: var(--ok-bg); }
+    .branch b { display: block; margin-bottom: 2px; }
+    .legend { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .toc {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .toc a {
+      display: block;
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--surface-2);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .toc a:hover { border-color: var(--accent); }
+    .summary-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 12px; }
+    .summary-table th, .summary-table td { border: 1px solid var(--line); padding: 7px 8px; text-align: left; vertical-align: top; }
+    .summary-table th { background: var(--surface-2); }
+    .footer { color: var(--muted); font-size: 12px; text-align: center; padding: 20px; }
+    @media (max-width: 680px) {
+      .topbar { position: static; }
+      .wrap { padding: 14px 10px 50px; }
+      .intro, .panel { padding: 15px; }
+      h1 { font-size: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="../tauri/public/logo.png" alt="" /> HiPot<span>App</span></div>
+    <span class="pill">Revisión UI</span>
+    <span class="pill">v1.4.8</span>
+    <span class="spacer"></span>
+    <button type="button" onclick="exportReview()">Descargar decisiones JSON</button>
+    <button type="button" onclick="copySummary()">Copiar resumen</button>
+    <button type="button" onclick="window.print()">Imprimir</button>
+  </header>
+
+  <main class="wrap">
+    <section class="intro">
+      <div class="eyebrow">Documento de trabajo</div>
+      <h1>Pantallas y flujo automático</h1>
+      <p class="muted">
+        Capturas de la interfaz actual con datos de ejemplo, sin hardware conectado.
+        Cada tarjeta tiene una decisión: <b>Mantener</b>, <b>Modificar</b>, <b>Quitar</b> o <b>Revisar</b>.
+        Las decisiones y notas se guardan en este navegador; puedes descargarlas o copiarlas para pasarlas al equipo.
+      </p>
+      <div class="legend">
+        <span class="pill ok">Mantener</span>
+        <span class="pill warn">Modificar</span>
+        <span class="pill bad">Quitar</span>
+        <span class="pill">Revisar</span>
+      </div>
+      <div class="toc">
+        <a href="#main-screens">Pantallas principales</a>
+        <a href="#admin-screens">Administración</a>
+        <a href="#overlays">Overlays</a>
+        <a href="#automatic-mode">Modo automático</a>
+        <a href="#automatic-decisions">Decisiones del automático</a>
+      </div>
+    </section>
+
+    <section class="panel" id="main-screens">
+      <div class="eyebrow">Operación</div>
+      <h2>Pantallas principales</h2>
+      <p class="muted">Flujo normal del operador, kiosko local y monitoreo.</p>
+      <div class="grid">
+        <article class="card" data-screen="APP-BOOTGATE">
+          <div class="card-head"><b>Arranque del sistema</b><code>APP-BOOTGATE</code></div>
+          <img class="shot" src="screens/00-bootgate.png" alt="Pantalla de arranque HiPotApp" loading="lazy" />
+          <div class="card-body">
+            <div class="desc">Logo, marca de agua, tiempo de arranque, SQL Express, SQL Browser y estado del remoto opcional.</div>
+            <div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div>
+            <textarea data-note placeholder="Qué cambiar de esta pantalla..."></textarea>
+          </div>
+        </article>
+
+        <article class="card" data-screen="APP-HOME">
+          <div class="card-head"><b>Inicio / nueva unidad</b><code>APP-HOME</code></div>
+          <img class="shot" src="screens/01-home.png" alt="Pantalla de inicio HiPotApp" loading="lazy" />
+          <div class="card-body">
+            <div class="desc">Selección de modelo, escaneo de serie, escaneo de lote y resumen de la receta.</div>
+            <div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div>
+            <textarea data-note placeholder="Qué cambiar del inicio..."></textarea>
+          </div>
+        </article>
+
+        <article class="card" data-screen="APP-TEST">
+          <div class="card-head"><b>Prueba en curso</b><code>APP-TEST</code></div>
+          <img class="shot" src="screens/02-test.png" alt="Pantalla de prueba en curso" loading="lazy" />
+          <div class="card-body">
+            <div class="desc">Fase Hipot/eléctrica, progreso, lecturas, estado de instrumentos y paro.</div>
+            <div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div>
+            <textarea data-note placeholder="Qué cambiar de la prueba..."></textarea>
+          </div>
+        </article>
+
+        <article class="card" data-screen="APP-RESULT">
+          <div class="card-head"><b>Resultado final</b><code>APP-RESULT</code></div>
+          <img class="shot" src="screens/02-result.png" alt="Pantalla de resultado final" loading="lazy" />
+          <div class="card-body">
+            <div class="desc">Resultado BUENO/MALO, duración, resumen de Hipot/eléctrica, reimpresión y siguiente unidad.</div>
+            <div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div>
+            <textarea data-note placeholder="Qué cambiar del resultado..."></textarea>
+          </div>
+        </article>
+
+        <article class="card" data-screen="APP-MANUAL-TOP">
+          <div class="card-head"><b>Manual · parte superior</b><code>APP-MANUAL</code></div>
+          <img class="shot" src="screens/03-manual.png" alt="Pantalla Manual parte superior" loading="lazy" />
+          <div class="card-body">
+            <div class="desc">Riel de receta/voltaje, Hipot manual, tarjetas superiores y estado de hardware.</div>
+            <div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div>
+            <textarea data-note placeholder="Qué quitar o modificar arriba..."></textarea>
+          </div>
+        </article>
+
+        <article class="card" data-screen="APP-MANUAL-DEVICES">
+          <div class="card-head"><b>Manual · dispositivos</b><code>APP-MANUAL-DEVICES</code></div>
+          <img class="shot" src="screens/03b-manual-devices.png" alt="Tarjetas de dispositivos en Manual" loading="lazy" />
+          <div class="card-body">
+            <div class="desc">Seis dispositivos en una cuadrícula compacta; tarjeta completa como botón de retención con relleno líquido.</div>
+            <div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div>
+            <textarea data-note placeholder="Qué cambiar de las tarjetas..."></textarea>
+          </div>
+        </article>
+
+        <article class="card" data-screen="APP-HIPOT">
+          <div class="card-head"><b>Proceso Hipot</b><code>APP-HIPOT</code></div>
+          <img class="shot" src="screens/04-hipot.png" alt="Pantalla de proceso Hipot" loading="lazy" />
+          <div class="card-body">
+            <div class="desc">Voltaje grande, corriente, PASS/FAIL, iniciar/detener, impresión y diagnóstico de comandos.</div>
+            <div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div>
+            <textarea data-note placeholder="Qué cambiar del Hipot..."></textarea>
+          </div>
+        </article>
+
+        <article class="card" data-screen="APP-LIVE">
+          <div class="card-head"><b>Live</b><code>APP-LIVE</code></div>
+          <img class="shot" src="screens/05-live.png" alt="Pantalla Live" loading="lazy" />
+          <div class="card-body">
+            <div class="desc">Monitoreo general de instrumentos, PLC, Hipot, DB100 y tarjetas de dispositivos.</div>
+            <div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div>
+            <textarea data-note placeholder="Qué cambiar de Live..."></textarea>
+          </div>
+        </article>
+
+        <article class="card" data-screen="APP-LOGIC">
+          <div class="card-head"><b>Lógica</b><code>APP-LOGIC</code></div>
+          <img class="shot" src="screens/06-logic.png" alt="Pantalla Lógica" loading="lazy" />
+          <div class="card-body">
+            <div class="desc">Secuencia de la PC, estado actual, historial y editor del flujo.</div>
+            <div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div>
+            <textarea data-note placeholder="Qué cambiar de Lógica..."></textarea>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel" id="admin-screens">
+      <div class="eyebrow">Configuración</div>
+      <h2>Administración</h2>
+      <p class="muted">Pestañas del panel de administración; aquí se concentran los cambios de recetas, hardware y datos.</p>
+      <div class="grid">
+        <article class="card" data-screen="ADM-RECIPES">
+          <div class="card-head"><b>Recetas</b><code>ADM-RECIPES</code></div>
+          <img class="shot" src="screens/07-admin-recipes.png" alt="Admin Recetas" loading="lazy" />
+          <div class="card-body"><div class="desc">Altas, edición, duplicado, borrado y parámetros Hipot.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en recetas..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-HIPOT">
+          <div class="card-head"><b>Hipot</b><code>ADM-HIPOT</code></div>
+          <img class="shot" src="screens/08-admin-hipot.png" alt="Admin Hipot" loading="lazy" />
+          <div class="card-body"><div class="desc">Puerto, baudios, habilitar, probar, cerrar puerto, Zebra y comandos.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en configuración Hipot..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-LABELS">
+          <div class="card-head"><b>Etiquetas</b><code>ADM-LABELS</code></div>
+          <img class="shot" src="screens/09-admin-labels.png" alt="Admin Etiquetas" loading="lazy" />
+          <div class="card-body"><div class="desc">Impresora, plantilla default, editor de etiqueta y prueba de impresión.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en etiquetas..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-PLC">
+          <div class="card-head"><b>PLC</b><code>ADM-PLC</code></div>
+          <img class="shot" src="screens/10-admin-plc.png" alt="Admin PLC" loading="lazy" />
+          <div class="card-body"><div class="desc">IP, rack, slot, variables, estado y pruebas de conexión.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en PLC..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-CALIBRATION">
+          <div class="card-head"><b>Calibración</b><code>ADM-CALIBRATION</code></div>
+          <img class="shot" src="screens/11-admin-calibration.png" alt="Admin Calibración" loading="lazy" />
+          <div class="card-body"><div class="desc">Canales analógicos, valores crudos y calibración de dos puntos.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en calibración..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-OUTPUTS">
+          <div class="card-head"><b>Salidas</b><code>ADM-OUTPUTS</code></div>
+          <img class="shot" src="screens/12-admin-outputs.png" alt="Admin Salidas" loading="lazy" />
+          <div class="card-body"><div class="desc">Mapa lógico → Q, direcciones físicas y validación.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en salidas..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-MAPPING">
+          <div class="card-head"><b>Mapeo</b><code>ADM-MAPPING</code></div>
+          <img class="shot" src="screens/13-admin-mapping.png" alt="Admin Mapeo" loading="lazy" />
+          <div class="card-body"><div class="desc">Mapeo app ↔ PLC/Hipot, canales y variables.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en mapeo..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-DB">
+          <div class="card-head"><b>BD</b><code>ADM-DB</code></div>
+          <img class="shot" src="screens/14-admin-db.png" alt="Admin BD" loading="lazy" />
+          <div class="card-body"><div class="desc">SQL local/remoto, sincronización, respaldo y tablas.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en base de datos..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-LOGS">
+          <div class="card-head"><b>Logs</b><code>ADM-LOGS</code></div>
+          <img class="shot" src="screens/15-admin-logs.png" alt="Admin Logs" loading="lazy" />
+          <div class="card-body"><div class="desc">Consulta de eventos por nivel, categoría y texto.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en logs..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-IO">
+          <div class="card-head"><b>IO</b><code>ADM-IO</code></div>
+          <img class="shot" src="screens/16-admin-io.png" alt="Admin IO" loading="lazy" />
+          <div class="card-body"><div class="desc">Monitor de entradas, salidas, DB100 y estado del puente.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en IO..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-MANUAL">
+          <div class="card-head"><b>Manual</b><code>ADM-MANUAL</code></div>
+          <img class="shot" src="screens/17-admin-manual.png" alt="Admin Manual" loading="lazy" />
+          <div class="card-body"><div class="desc">Configuración del modo manual; no es la pantalla operativa APP-MANUAL.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en configuración manual..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-USERS">
+          <div class="card-head"><b>Usuarios</b><code>ADM-USERS</code></div>
+          <img class="shot" src="screens/18-admin-users.png" alt="Admin Usuarios" loading="lazy" />
+          <div class="card-body"><div class="desc">Altas, roles, estado y permisos.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en usuarios..."></textarea></div>
+        </article>
+        <article class="card" data-screen="ADM-SYSTEM">
+          <div class="card-head"><b>Sistema</b><code>ADM-SYSTEM</code></div>
+          <img class="shot" src="screens/19-admin-system.png" alt="Admin Sistema" loading="lazy" />
+          <div class="card-body"><div class="desc">Versión, actualización, health, configuración general.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en sistema..."></textarea></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel" id="overlays">
+      <div class="eyebrow">Capas</div>
+      <h2>Overlays y ventanas</h2>
+      <p class="muted">Ventanas que aparecen encima de las pantallas principales.</p>
+      <div class="grid">
+        <article class="card" data-screen="OVL-HISTORY">
+          <div class="card-head"><b>Historial</b><code>OVL-HISTORY</code></div>
+          <img class="shot" src="screens/20-history.png" alt="Historial" loading="lazy" />
+          <div class="card-body"><div class="desc">Consulta de ejecuciones por rango, exportación y totales.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en historial..."></textarea></div>
+        </article>
+        <article class="card" data-screen="OVL-CONFIG-GATE">
+          <div class="card-head"><b>Acceso configuración</b><code>OVL-CONFIG-GATE</code></div>
+          <img class="shot" src="screens/21-config-gate.png" alt="Acceso configuración" loading="lazy" />
+          <div class="card-body"><div class="desc">Gafete de administrador para entrar a configuración/manual.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en acceso..."></textarea></div>
+        </article>
+        <article class="card" data-screen="OVL-REPRINT">
+          <div class="card-head"><b>Reimprimir</b><code>OVL-REPRINT</code></div>
+          <img class="shot" src="screens/22-reprint.png" alt="Reimprimir" loading="lazy" />
+          <div class="card-body"><div class="desc">Selección de ejecución para reimprimir etiqueta.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en reimpresión..."></textarea></div>
+        </article>
+        <article class="card" data-screen="OVL-LOG">
+          <div class="card-head"><b>Log</b><code>OVL-LOG</code></div>
+          <img class="shot" src="screens/23-log.png" alt="Log" loading="lazy" />
+          <div class="card-body"><div class="desc">Eventos y diagnóstico de la aplicación.</div><div class="review-row"><select data-decision><option>Revisar</option><option>Mantener</option><option>Modificar</option><option>Quitar</option></select></div><textarea data-note placeholder="Cambios en log..."></textarea></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel" id="automatic-mode">
+      <div class="eyebrow">Proceso</div>
+      <h2>Modo automático: cómo funciona hoy</h2>
+      <p class="muted">
+        Este es el flujo real del ciclo automático. El objetivo es que cualquier cambio de UI
+        respete estos puntos de seguridad y de datos.
+      </p>
+
+      <div class="flow">
+        <div class="flow-step"><div class="flow-num">1</div><div><b>Inicio: modelo</b><small>El operador elige una receta/modelo. Se recuerda el último modelo usado.</small></div></div>
+        <div class="flow-step"><div class="flow-num">2</div><div><b>Escaneo de serie</b><small>Se registra la serie de la unidad; se usa para la ejecución y la etiqueta.</small></div></div>
+        <div class="flow-step"><div class="flow-num">3</div><div><b>Escaneo de batch</b><small>Se valida SQL, paro de emergencia, PLC conectado y lectura del paro. Se crea la ejecución.</small></div></div>
+        <div class="flow-step"><div class="flow-num">4</div><div><b>Fase Hipot</b><small>Se cargan V/mA/tiempo de la receta. Se prepara el paso ACW, se envía TEST y se consulta TD? hasta PASS/FAIL. Se envía RESET al terminar.</small></div></div>
+        <div class="flow-step"><div class="flow-num">5</div><div><b>Decisión Hipot</b><small>Si falla: no se energiza la prueba eléctrica, se apagan salidas, resultado BAD. Si pasa o se omite explícitamente, continúa.</small></div></div>
+        <div class="flow-step"><div class="flow-num">6</div><div><b>Fase eléctrica</b><small>Se apagan todas las salidas, se valida mapa de salidas, lógica, paro y calibración. Se selecciona voltaje, se estabiliza y se mide IA4.</small></div></div>
+        <div class="flow-step"><div class="flow-num">7</div><div><b>Componentes</b><small>Para cada componente habilitado: selecciona rango, enciende rango + carga, mide el tiempo configurado, lee el canal analógico, compara MIN/MAX y apaga carga + rango.</small></div></div>
+        <div class="flow-step"><div class="flow-num">8</div><div><b>Cierre eléctrico</b><small>Apaga voltaje y todas las salidas. Calcula resultado final; si no hay componentes o alguno falla, el resultado es BAD.</small></div></div>
+        <div class="flow-step"><div class="flow-num">9</div><div><b>Resultado</b><small>Guarda ejecución, valores, duración y estado. Si es GOOD, imprime etiqueta. Muestra APP-RESULT y espera el tiempo configurado.</small></div></div>
+        <div class="flow-step"><div class="flow-num">10</div><div><b>Siguiente unidad</b><small>Vuelve a inicio; conserva la receta y espera nueva serie/batch. Los cambios de receta/configuración se aplican al siguiente ciclo.</small></div></div>
+      </div>
+
+      <div class="branches">
+        <div class="branch ok"><b>GOOD</b>Hipot PASS (o omitido explícitamente) y eléctrica PASS. Se guarda y se imprime.</div>
+        <div class="branch bad"><b>BAD por Hipot</b>Hipot FAIL/error. No se energiza eléctrica. Se apagan salidas. No se imprime PASS.</div>
+        <div class="branch bad"><b>BAD por eléctrica</b>Voltaje fuera de rango, calibración faltante, componente fuera de rango, aborto o timeout. Se apaga todo.</div>
+        <div class="branch warn"><b>Hipot omitido</b>Solo recetas de banco como TEST-110. Se muestra como OMITIDO, nunca como PASS.</div>
+      </div>
+
+      <h3 style="margin-top:18px">Puntos que no se deben romper al cambiar la UI</h3>
+      <ul>
+        <li>No permitir iniciar si el PLC no está conectado o el paro no se puede leer.</li>
+        <li>No permitir dos pruebas simultáneas.</li>
+        <li>No ocultar un fallo de Hipot como PASS.</li>
+        <li>No cambiar receta/configuración en caliente durante un ciclo.</li>
+        <li>Apagar salidas al terminar, fallar, abortar o timeout.</li>
+        <li>No imprimir PASS si el resultado no es GOOD.</li>
+        <li>Mantener el bloqueo de edición durante una prueba.</li>
+      </ul>
+    </section>
+
+    <section class="panel" id="automatic-decisions">
+      <div class="eyebrow">Checklist</div>
+      <h2>Decisiones del modo automático</h2>
+      <table class="summary-table">
+        <thead><tr><th>Tema</th><th>Comportamiento actual</th><th>Decisión / cambio</th></tr></thead>
+        <tbody>
+          <tr><td>Orden de fases</td><td>Hipot primero, eléctrica después.</td><td>Mantener / modificar</td></tr>
+          <tr><td>Hipot omitido</td><td>Solo TEST-110; se marca OMITIDO.</td><td>Mantener / modificar</td></tr>
+          <tr><td>Fallo de Hipot</td><td>No energiza eléctrica; BAD.</td><td>Mantener / modificar</td></tr>
+          <tr><td>Fallo de componente</td><td>Corta secuencia si `stop_on_fail`; apaga salidas.</td><td>Mantener / modificar</td></tr>
+          <tr><td>Apagado final</td><td>Siempre intenta apagar todo.</td><td>Mantener / modificar</td></tr>
+          <tr><td>Impresión</td><td>Solo GOOD.</td><td>Mantener / modificar</td></tr>
+          <tr><td>Cambio de receta</td><td>Se aplica al siguiente ciclo.</td><td>Mantener / modificar</td></tr>
+          <tr><td>Tiempo de resultado</td><td>`result_hold_seconds` configurable.</td><td>Mantener / modificar</td></tr>
+          <tr><td>Reimpresión</td><td>Desde resultado, historial o reimprimir.</td><td>Mantener / modificar</td></tr>
+        </tbody>
+      </table>
+      <p class="screen-note" style="margin-top:10px">
+        Esta tabla es para discutir el flujo; no guarda decisiones en localStorage. Las decisiones por pantalla sí se guardan.
+      </p>
+    </section>
+
+    <div class="footer">HiPotApp · Documento local de revisión · No es una prueba de hardware</div>
+  </main>
+
+  <script>
+    const KEY = 'hipot-ui-review-v1';
+    const cards = [...document.querySelectorAll('[data-screen]')];
+
+    function readState() {
+      try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; }
+    }
+    function writeState(state) {
+      localStorage.setItem(KEY, JSON.stringify(state));
+    }
+    function load() {
+      const state = readState();
+      for (const card of cards) {
+        const id = card.dataset.screen;
+        const item = state[id] || {};
+        const select = card.querySelector('[data-decision]');
+        const note = card.querySelector('[data-note]');
+        if (select && item.decision) select.value = item.decision;
+        if (note) note.value = item.note || '';
+      }
+    }
+    function persist(card) {
+      const state = readState();
+      const id = card.dataset.screen;
+      const select = card.querySelector('[data-decision]');
+      const note = card.querySelector('[data-note]');
+      state[id] = { decision: select ? select.value : 'Revisar', note: note ? note.value : '' };
+      writeState(state);
+    }
+    for (const card of cards) {
+      card.querySelectorAll('[data-decision],[data-note]').forEach(el => {
+        el.addEventListener('input', () => persist(card));
+        el.addEventListener('change', () => persist(card));
+      });
+    }
+    function exportReview() {
+      const state = readState();
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'hipotapp-ui-review.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+    async function copySummary() {
+      const state = readState();
+      const lines = [];
+      for (const card of cards) {
+        const id = card.dataset.screen;
+        const item = state[id] || {};
+        if ((item.decision && item.decision !== 'Revisar') || (item.note && item.note.trim())) {
+          lines.push(`${id} · ${item.decision || 'Revisar'}${item.note ? ` · ${item.note.trim()}` : ''}`);
+        }
+      }
+      const text = lines.length ? lines.join('\n') : 'Sin decisiones registradas.';
+      try {
+        await navigator.clipboard.writeText(text);
+        alert('Resumen copiado al portapapeles.');
+      } catch {
+        window.prompt('Copia el resumen:', text);
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

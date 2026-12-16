@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import './boot-thought.css';
 
 type BootStatus = {
   elapsed_ms: number;
@@ -20,6 +21,16 @@ type BootStatus = {
   };
 };
 
+type StepState = 'done' | 'active' | 'pending' | 'warn' | 'error';
+
+type BootStepData = {
+  key: string;
+  title: string;
+  short: string;
+  detail: string;
+  state: StepState;
+};
+
 function serviceText(state: string): string {
   const s = String(state).toUpperCase();
   if (s.includes('RUNNING')) return 'En ejecución';
@@ -34,10 +45,26 @@ function serviceOk(state: string): boolean {
 }
 
 function clock(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
+  const total = Math.max(0, ms) / 1000;
   const mm = String(Math.floor(total / 60)).padStart(2, '0');
-  const ss = String(total % 60).padStart(2, '0');
-  return `${mm}:${ss}`;
+  const ss = String(Math.floor(total % 60)).padStart(2, '0');
+  const tenth = Math.floor((total % 1) * 10);
+  return `${mm}:${ss}.${tenth}`;
+}
+
+function stateText(state: StepState): string {
+  switch (state) {
+    case 'done':
+      return 'completado';
+    case 'active':
+      return 'en curso';
+    case 'warn':
+      return 'con aviso';
+    case 'error':
+      return 'con error';
+    default:
+      return 'pendiente';
+  }
 }
 
 export function BootGate({ onConfigure }: { onConfigure: () => void }) {
@@ -45,10 +72,13 @@ export function BootGate({ onConfigure }: { onConfigure: () => void }) {
   const [error, setError] = useState('');
   const [retrying, setRetrying] = useState(false);
   const lastRetry = useRef(0);
+  const statusAt = useRef(0);
+  const [, setTick] = useState(0);
 
   const load = async () => {
     try {
       const r = await invoke<BootStatus>('boot_status');
+      statusAt.current = Date.now();
       setStatus(r);
       setError('');
     } catch (e: any) {
@@ -73,6 +103,12 @@ export function BootGate({ onConfigure }: { onConfigure: () => void }) {
       .finally(() => window.setTimeout(() => setRetrying(false), 800));
   }, [status, retrying]);
 
+  useEffect(() => {
+    if (status?.db_ready) return;
+    const id = window.setInterval(() => setTick(t => t + 1), 100);
+    return () => window.clearInterval(id);
+  }, [status?.db_ready]);
+
   const retry = async () => {
     setRetrying(true);
     setError('');
@@ -93,76 +129,139 @@ export function BootGate({ onConfigure }: { onConfigure: () => void }) {
   const dbStarting = status?.db_initializing === true;
   const remoteOk = remote?.online === true;
   const remoteOff = remote?.state === 'offline' || remote?.state === 'error';
+  const sqlOk = serviceOk(service?.state ?? '');
+
+  const elapsedMs = status
+    ? dbOk || !statusAt.current
+      ? status.elapsed_ms
+      : status.elapsed_ms + (Date.now() - statusAt.current)
+    : 0;
+  const elapsed = clock(elapsedMs);
+
+  const steps: BootStepData[] = [
+    {
+      key: 'app',
+      title: 'App',
+      short: 'lista',
+      detail: 'Proceso HiPotApp iniciado',
+      state: 'done',
+    },
+    {
+      key: 'sql',
+      title: 'SQL',
+      short: sqlOk ? 'listo' : dbOk ? 'sin servicio' : 'iniciando',
+      detail: service ? `${service.name} · ${serviceText(service.state)}` : 'Consultando servicio…',
+      state: sqlOk ? 'done' : dbOk ? 'warn' : 'active',
+    },
+    {
+      key: 'db',
+      title: 'HiPotDB',
+      short: dbOk ? 'verificada' : status?.db_error ? 'error' : 'verificando',
+      detail: dbOk
+        ? 'HiPotDB lista'
+        : dbStarting
+          ? 'Migrando y verificando esquema…'
+          : status?.db_error || 'Esperando conexión…',
+      state: dbOk ? 'done' : status?.db_error ? 'error' : 'active',
+    },
+    {
+      key: 'plc',
+      title: 'PLC',
+      short: 'al operar',
+      detail: 'Conexión validada al iniciar una prueba',
+      state: 'pending',
+    },
+    {
+      key: 'hipot',
+      title: 'Hipot',
+      short: 'al iniciar',
+      detail: 'Equipo validado al iniciar una prueba',
+      state: 'pending',
+    },
+  ];
+
+  const progressIndex = steps.reduce(
+    (acc, step, index) => (step.state === 'pending' ? acc : index),
+    0,
+  );
+  const progress = `${(progressIndex / (steps.length - 1)) * 80}%`;
+  const trackStyle = { '--boot-progress': progress } as CSSProperties;
+
+  const sqlDetail = service
+    ? `${service.name} · ${serviceText(service.state)}`
+    : 'Consultando servicio…';
+  const instanceDetail = status
+    ? `${status.local_instance} · ${status.local_database}`
+    : 'Consultando instancia…';
+  const remoteDetail = remoteOk
+    ? `Conectado · ${remote?.server ?? ''}`
+    : remote?.state === 'disabled'
+      ? 'No configurado · modo local'
+      : remoteOff
+        ? 'No disponible · modo local'
+        : 'Verificando…';
+  const browserDetail = browser
+    ? `${browser.name} · ${serviceText(browser.state)}`
+    : 'No requerido en instancia local';
 
   return (
-    <div className="boot-gate" role="dialog" aria-modal="true" aria-label="Inicio de HiPotApp">
+    <div className="boot-gate boot-gate-thought" role="dialog" aria-modal="true" aria-label="Inicio de HiPotApp">
       <img className="boot-watermark" src="logo.png" alt="" aria-hidden="true" />
-      <div className="boot-panel">
-        <div className="boot-brand">
-          <img src="logo.png" alt="HiPotApp" />
-          <div>
-            <div className="boot-title">HiPot<span>App</span></div>
-            <div className="boot-subtitle">ESTACIÓN DE PRUEBAS</div>
-          </div>
+      <div className={`boot-panel thought${dbOk ? ' is-done' : ''}`}>
+        <div className="thought-head">
+          <img className="thought-logo" src="logo.png" alt="" aria-hidden="true" />
+          <h1 className="thought-live" aria-live="polite">
+            {dbOk
+              ? 'Estación lista'
+              : status?.db_error
+                ? 'No se pudo abrir la base local'
+                : 'Iniciando estación'}
+          </h1>
+          <span className="thought-clock mono" aria-label={`Tiempo de arranque ${elapsed}`}>
+            {elapsed}
+          </span>
         </div>
 
-        <div className="boot-heading">
-          <div>
-            <div className="rail-eyebrow">Arranque del sistema</div>
-            <h1>{dbOk ? 'Sistema listo' : dbErrorTitle(status)}</h1>
-            <p>{dbOk ? 'Abriendo la estación…' : 'Esperando los servicios de la estación.'}</p>
-          </div>
-          <div className="boot-clock">
-            <span>Tiempo de arranque</span>
-            <b className="mono">{clock(status?.elapsed_ms ?? 0)}</b>
-          </div>
-        </div>
+        <p className="thought-sub">
+          {dbOk
+            ? 'Servicios verificados'
+            : status?.db_error
+              ? 'Revisa el servicio SQL o configura la conexión'
+              : 'Comprobando servicios'}
+        </p>
 
-        <div className="boot-steps">
-          <BootStep
-            title="Aplicación"
-            detail="Proceso HiPotApp iniciado"
-            state="ok"
-          />
-          <BootStep
-            title="Servicio SQL Express"
-            detail={service ? `${service.name} · ${serviceText(service.state)}` : 'Consultando servicio…'}
-            state={serviceOk(service?.state ?? '') ? 'ok' : dbOk ? 'warn' : 'wait'}
-          />
-          <BootStep
-            title="Instancia local"
-            detail={status ? `${status.local_instance} · ${status.local_database}` : 'Consultando instancia…'}
-            state={status ? (dbOk ? 'ok' : 'wait') : 'wait'}
-          />
-          <BootStep
-            title="Base de datos y esquema"
-            detail={
-              dbOk
-                ? 'HiPotDB lista'
-                : dbStarting
-                  ? 'Migrando y verificando esquema…'
-                  : status?.db_error || 'Esperando conexión…'
-            }
-            state={dbOk ? 'ok' : dbStarting ? 'wait' : 'error'}
-          />
-          <BootStep
-            title="Servidor remoto (opcional)"
-            detail={
-              remoteOk
-                ? `Conectado · ${remote?.server ?? ''}`
-                : remote?.state === 'disabled'
-                  ? 'No configurado · usando modo local'
-                  : remoteOff
-                    ? 'No disponible · usando modo local'
-                    : 'Verificando…'
-            }
-            state={remoteOk ? 'ok' : remoteOff || remote?.state === 'disabled' ? 'warn' : 'wait'}
-          />
-          <BootStep
-            title="Servicio SQL Browser (opcional)"
-            detail={browser ? `${browser.name} · ${serviceText(browser.state)}` : 'No requerido en instancia local'}
-            state={serviceOk(browser?.state ?? '') ? 'ok' : 'warn'}
-          />
+        <ol
+          className="thought-track"
+          style={trackStyle}
+          aria-label="Etapas de arranque"
+          aria-hidden={dbOk || undefined}
+        >
+          {steps.map(step => (
+            <li
+              key={step.key}
+              className={`thought-step is-${step.state}`}
+              aria-label={`${step.title}: ${stateText(step.state)}. ${step.detail}`}
+              aria-current={step.state === 'active' ? 'step' : undefined}
+            >
+              <span className="thought-dot" aria-hidden="true" />
+              <b>{step.title}</b>
+              <small>{step.short}</small>
+            </li>
+          ))}
+        </ol>
+
+        {dbOk && (
+          <div className="thought-summary" role="status" aria-live="polite">
+            <b>✓ Sistema listo</b>
+            <span>{status?.local_database ?? 'HiPotDB'} verificada · {elapsed}</span>
+          </div>
+        )}
+
+        <div className="thought-services">
+          <span><b>SQL</b>{sqlDetail}</span>
+          <span><b>Instancia</b>{instanceDetail}</span>
+          <span><b>Remoto</b>{remoteDetail}</span>
+          <span><b>Browser</b>{browserDetail}</span>
         </div>
 
         {(error || status?.db_error) && (
@@ -183,34 +282,6 @@ export function BootGate({ onConfigure }: { onConfigure: () => void }) {
           <span>{status?.remote?.checked_at ? `Remoto ${status.remote.checked_at}` : ''}</span>
         </div>
       </div>
-    </div>
-  );
-}
-
-function dbErrorTitle(status: BootStatus | null): string {
-  if (!status) return 'Iniciando HiPotApp…';
-  if (status.db_error) return 'No se pudo abrir la base local';
-  return 'Esperando SQL Express…';
-}
-
-function BootStep({
-  title,
-  detail,
-  state,
-}: {
-  title: string;
-  detail: string;
-  state: 'ok' | 'wait' | 'warn' | 'error';
-}) {
-  return (
-    <div className={`boot-step ${state}`}>
-      <span className="boot-step-icon" aria-hidden="true">
-        {state === 'ok' ? '✓' : state === 'error' ? '!' : state === 'warn' ? '·' : '…'}
-      </span>
-      <span className="boot-step-text">
-        <b>{title}</b>
-        <small>{detail}</small>
-      </span>
     </div>
   );
 }

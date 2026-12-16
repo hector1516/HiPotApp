@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { SplitLayout } from '../components/SplitLayout';
-import { PageHeader } from '../components/PageHeader';
+import './station-redesign.css';
+import { DeviceBackdrop } from '../components/DeviceBackdrop';
 
 export function ResultScreen({
   status, rows, duration, holdSeconds = 10, printStatus = null, error, warning = '', detail, onNext, onReprint,
@@ -55,175 +55,198 @@ export function ResultScreen({
   const failure = error || (Array.isArray(detail?.errors) ? detail.errors.join(' | ') : '');
   const R = 52;
   const C = 2 * Math.PI * R;
-  const color = good ? 'var(--ok)' : 'var(--bad)';
-
-  const aside = (
-    <>
-      <div>
-        <div className="rail-eyebrow">Resultado final</div>
-        <h2 className="rail-title">{good ? (hipotSkipped ? 'Unidad aprobada · Hipot omitido' : 'Unidad aprobada') : 'Unidad rechazada'}</h2>
-        <p className="rail-sub">
-          {good
-            ? hipotSkipped
-              ? 'Prueba eléctrica aprobada. El Hipot se omitió: la receta no lo configura.'
-              : 'Ambas pruebas pasaron. Puede continuar con la siguiente unidad.'
-            : 'Una o más pruebas fallaron. Revise la unidad y el historial.'}
-        </p>
-      </div>
-
-      <div className="rail-divider" />
-
-      <motion.div
-        initial={{ scale: 0.94, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 220, damping: 18 }}
-        style={{
-          alignSelf: 'center', color, border: `4px solid ${color}`, borderRadius: 14,
-          padding: '8px 26px', fontSize: 44, fontWeight: 900, letterSpacing: 3,
-          background: 'rgba(255,255,255,.94)', transform: 'rotate(-2deg)',
-        }}
-      >
-        {good ? 'BUENO' : 'MALO'}
-      </motion.div>
-
-      <div className="rail-kpi">
-        <span className="label">Duración total</span>
-        <span className="value mono">{duration}</span>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-        <div style={{ position: 'relative', width: 116, height: 116 }}>
-          <svg width={116} height={116} viewBox="0 0 116 116">
-            <circle cx={58} cy={58} r={R} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth={8} />
-            <motion.circle
-              cx={58} cy={58} r={R} fill="none" stroke={color} strokeWidth={8} strokeLinecap="round"
-              strokeDasharray={C} strokeDashoffset={C * (1 - progress)}
-              transform="rotate(-90 58 58)" transition={{ duration: 0.3 }}
-            />
-          </svg>
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-            <img src="logo.png" alt="" style={{ width: 30, opacity: .9, marginBottom: 2 }} />
-            <b style={{ fontSize: 26, color: '#fff', lineHeight: 1 }}>{held ? '—' : remaining}</b>
-            <span style={{ fontSize: 10, color: 'var(--on-rail-muted)', fontWeight: 700, letterSpacing: '.08em' }}>SEG</span>
-          </div>
-        </div>
-        <div className="rail-status" style={{ fontSize: 11, color: 'var(--on-rail-muted)' }}>
-          {held ? 'Espera omitida' : 'Volviendo al inicio automáticamente'}
-        </div>
-      </div>
-
-      <div className="rail-actions">
-        <button className="btn primary" style={{ width: '100%' }} onClick={onNext}>
-          Siguiente unidad →
-        </button>
-        <button className="btn" style={{ width: '100%' }} onClick={skipHold} disabled={held}>
-          Omitir espera
-        </button>
-      </div>
-    </>
-  );
+  const color = good ? 'var(--station-pass)' : 'var(--station-fail)';
 
   return (
-    <SplitLayout aside={aside}>
-      <PageHeader
-        eyebrow={good ? 'Resultado: BUENO' : 'Resultado: MALO'}
-        title={good ? (hipotSkipped ? 'Prueba eléctrica completada · Hipot omitido' : 'Prueba completada correctamente') : 'Prueba con fallo'}
-        subtitle="Resumen de la ejecución y estado de impresión de la etiqueta."
-        actions={
-          onReprint ? (
-            <button className="btn" onClick={onReprint}>Reimprimir etiqueta</button>
-          ) : null
-        }
-      />
+    <div className="station-page station-result">
+      <DeviceBackdrop result={status === 'GOOD' ? 'pass' : 'fail'} />
+      <div className="station-aura" aria-hidden="true" />
 
-      <AnimatePresence>
-        {(hipotSkipped || warning) && (
+      <header className="station-head">
+        <div>
+          <div className="station-eyebrow">Resultado final · {good ? 'PASS' : 'FAIL'}</div>
+          <div className="station-title">
+            {good ? (hipotSkipped ? 'Prueba eléctrica completada · Hipot omitido' : 'Prueba completada correctamente') : 'Prueba con fallo'}
+          </div>
+        </div>
+        <div className="station-chips">
+          <span className={`station-chip ${good ? 'ok' : 'bad'}`}>{good ? 'PASS' : 'FAIL'}</span>
+          <span className="station-chip">Duración {duration}</span>
+          {printStatus === 'sent' && <span className="station-chip ok">Etiqueta impresa</span>}
+          {printStatus === 'sending' && <span className="station-chip warn">Imprimiendo…</span>}
+          {printStatus === 'error' && <span className="station-chip bad">Error de impresión</span>}
+        </div>
+      </header>
+
+      <div className="station-body station-result-body">
+        <main className="station-main station-result-main">
           <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="alert warn"
-            style={{ marginBottom: 16 }}
+            className={`station-result-hero ${good ? 'pass' : 'fail'}`}
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 220, damping: 18 }}
           >
-            <div style={{ flex: 1 }}>
-              <b>Hipot OMITIDO</b>
-              <div style={{ fontWeight: 500, fontSize: 12, marginTop: 2 }}>
-                {warning || 'La receta no tiene voltaje/corriente/tiempo de Hipot configurados. Este resultado no acredita la prueba de Hipot.'}
-              </div>
+            <div className="station-result-word">{good ? 'PASS' : 'FAIL'}</div>
+            <div className="station-result-sub">
+              {good
+                ? hipotSkipped
+                  ? 'Unidad aprobada · Hipot omitido'
+                  : 'Unidad aprobada'
+                : 'Unidad rechazada'}
+            </div>
+            <div className="station-result-detail">
+              {good
+                ? hipotSkipped
+                  ? 'Prueba eléctrica aprobada. El Hipot se omitió: la receta no lo configura.'
+                  : 'Ambas pruebas pasaron. Puede continuar con la siguiente unidad.'
+                : 'Una o más pruebas fallaron. Revise la unidad y el historial.'}
+            </div>
+            <div className="station-result-meta">
+              {rows.filter(r => r.ok === true).length > 0 && (
+                <span className="pill on">{rows.filter(r => r.ok === true).length} OK</span>
+              )}
+              {rows.filter(r => r.ok === false).length > 0 && (
+                <span className="pill off">{rows.filter(r => r.ok === false).length} fallo(s)</span>
+              )}
+              <span className="pill">{duration}</span>
             </div>
           </motion.div>
-        )}
-      </AnimatePresence>
 
-      <AnimatePresence>
-        {good && printStatus && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className={`alert ${printStatus === 'error' ? '' : 'ok'}`}
-            style={{ marginBottom: 16 }}
-          >
-            <div style={{ flex: 1 }}>
-              <b>
-                {printStatus === 'sending' ? 'Enviando etiqueta a Zebra ZT231…' : printStatus === 'sent' ? 'Etiqueta impresa · Zebra ZT231' : 'No se pudo imprimir la etiqueta'}
-              </b>
-              <div style={{ fontWeight: 500, fontSize: 12, marginTop: 2 }}>
-                {printStatus === 'sent' ? (hipotSkipped ? 'BUENO en eléctrica · Hipot omitido · Etiqueta generada' : 'BUENO en eléctrica e Hipot · Etiqueta generada') : printStatus === 'sending' ? 'Impresión automática por resultado BUENO' : 'Use Reimprimir etiqueta o Historial → Reimprimir.'}
-              </div>
-            </div>
-            {printStatus === 'sending' && (
-              <motion.span animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}>◌</motion.span>
+          <AnimatePresence>
+            {(hipotSkipped || warning) && (
+              <motion.div
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="alert warn"
+              >
+                <div style={{ flex: 1 }}>
+                  <b>Hipot OMITIDO</b>
+                  <div style={{ fontWeight: 500, fontSize: 11, marginTop: 2 }}>
+                    {warning || 'La receta no tiene voltaje/corriente/tiempo de Hipot configurados. Este resultado no acredita la prueba de Hipot.'}
+                  </div>
+                </div>
+              </motion.div>
             )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </AnimatePresence>
 
-      <div className="card">
-        <h3>Resumen</h3>
-        <div className="table-wrap">
-          {!good && failure && (
-            <div className="alert" style={{ borderColor: '#e8a0a0', background: '#fdf2f2', marginBottom: 12 }}>
-              <b>Causa del fallo:</b>
-              <span style={{ marginLeft: 8, fontWeight: 600 }}>{failure}</span>
+          <AnimatePresence>
+            {good && printStatus && (
+              <motion.div
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className={`alert ${printStatus === 'error' ? '' : 'ok'}`}
+              >
+                <div style={{ flex: 1 }}>
+                  <b>
+                    {printStatus === 'sending' ? 'Enviando etiqueta a Zebra ZT231…' : printStatus === 'sent' ? 'Etiqueta impresa · Zebra ZT231' : 'No se pudo imprimir la etiqueta'}
+                  </b>
+                  <div style={{ fontWeight: 500, fontSize: 11, marginTop: 2 }}>
+                    {printStatus === 'sent' ? (hipotSkipped ? 'BUENO en eléctrica · Hipot omitido · Etiqueta generada' : 'BUENO en eléctrica e Hipot · Etiqueta generada') : printStatus === 'sending' ? 'Impresión automática por resultado BUENO' : 'Use Reimprimir etiqueta o Historial → Reimprimir.'}
+                  </div>
+                </div>
+                {printStatus === 'sending' && (
+                  <motion.span animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}>◌</motion.span>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <section className="station-summary">
+            <div className="station-summary-head">
+              <span>Resumen</span>
+              <b>{rows.length} conceptos</b>
             </div>
-          )}
-          <table className="grid">
-            <thead><tr><th>Concepto</th><th>Valor</th><th>Estado</th></tr></thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i}>
-                  <td className="muted">{r.label}</td>
-                  <td><b>{r.value}</b></td>
-                  <td>
-                    {r.ok === true ? <span className="pill on">OK</span>
-                      : r.ok === false ? <span className="pill off">FALLO</span>
-                      : <span className="pill">—</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
 
-      <div className="card" style={{ marginTop: 16 }}>
-        <h3>¿Qué sigue?</h3>
-        <div className="stack" style={{ gap: 8 }}>
-          <div className="rail-status" style={{ color: 'var(--text-2)' }}>
-            <span className="dot ok" />
-            <span>Retire la unidad y coloque la siguiente.</span>
+            {!good && failure && (
+              <div className="alert" style={{ margin: 10 }}>
+                <b>Causa del fallo:</b>
+                <span style={{ marginLeft: 6, fontWeight: 600 }}>{failure}</span>
+              </div>
+            )}
+
+            {rows.map((r, i) => (
+              <div key={i} className={`station-summary-row ${r.ok === true ? 'ok' : r.ok === false ? 'bad' : ''}`}>
+                <span>{r.label}</span>
+                <b>{r.value}</b>
+                <span className="station-summary-state">
+                  {r.ok === true ? <span className="pill on">OK</span>
+                    : r.ok === false ? <span className="pill off">FALLO</span>
+                    : <span className="pill">—</span>}
+                </span>
+              </div>
+            ))}
+          </section>
+        </main>
+
+        <aside className="station-side station-result-side">
+          <div className="station-hold">
+            <div className="station-hold-ring">
+              <svg width={84} height={84} viewBox="0 0 116 116">
+                <circle cx={58} cy={58} r={R} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth={8} />
+                <motion.circle
+                  cx={58} cy={58} r={R} fill="none" stroke={color} strokeWidth={8} strokeLinecap="round"
+                  strokeDasharray={C} strokeDashoffset={C * (1 - progress)}
+                  transform="rotate(-90 58 58)" transition={{ duration: 0.3 }}
+                />
+              </svg>
+              <div className="station-hold-center">
+                <b>{held ? '—' : remaining}</b>
+                <span>SEG</span>
+              </div>
+            </div>
+            <div className="station-hold-copy">
+              <b>{held ? 'Espera omitida' : 'Vuelta automática'}</b>
+              <span>{held ? 'Regrese al inicio cuando esté listo.' : 'Volviendo al inicio automáticamente.'}</span>
+            </div>
           </div>
-          <div className="rail-status" style={{ color: 'var(--text-2)' }}>
-            <span className="dot ok" />
-            <span>Escanee el nuevo modelo para iniciar otro ciclo.</span>
+
+          <div className="station-side-block">
+            <div className="station-side-title">Unidad</div>
+            <div className="station-recipe-mini">
+              {rows.slice(0, 3).map((r, i) => (
+                <div key={i} className="station-meta-line">
+                  <span className="station-side-label">{r.label}</span>
+                  <span className="station-side-value">{r.value}</span>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="rail-status" style={{ color: 'var(--text-2)' }}>
-            <span className="dot warn" />
-            <span>Si la etiqueta no salió, use Reimprimir etiqueta.</span>
+
+          <div className="station-actions">
+            <button className="btn primary lg" style={{ width: '100%' }} onClick={onNext}>
+              Siguiente unidad →
+            </button>
+            <button className="btn" style={{ width: '100%' }} onClick={skipHold} disabled={held}>
+              Omitir espera
+            </button>
+            {onReprint && (
+              <button className="btn" style={{ width: '100%' }} onClick={onReprint}>
+                Reimprimir etiqueta
+              </button>
+            )}
           </div>
-        </div>
+
+          <div className="station-side-block">
+            <div className="station-side-title">¿Qué sigue?</div>
+            <div className="station-next-list">
+              <div className="station-note">
+                <span className="dot ok" />
+                <span>Retire la unidad y coloque la siguiente.</span>
+              </div>
+              <div className="station-note">
+                <span className="dot ok" />
+                <span>Escanee el nuevo modelo para iniciar otro ciclo.</span>
+              </div>
+              <div className="station-note">
+                <span className="dot warn" />
+                <span>Si la etiqueta no salió, use Reimprimir etiqueta.</span>
+              </div>
+            </div>
+          </div>
+        </aside>
       </div>
-    </SplitLayout>
+    </div>
   );
 }

@@ -1,0 +1,379 @@
+/* Admin — branched navigation (Rediseño UI · demo: docs/ui-demo.html) */
+
+.admin-panel {
+  background: var(--bg);
+}
+
+/* ------------------------------------------------------------------ rail */
+
+.admin-rail {
+  width: 252px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: linear-gradient(180deg, var(--rail) 0%, var(--rail-2) 100%);
+  border-right: 1px solid rgba(255, 255, 255, .08);
+  box-shadow: var(--shadow-rail);
+  position: relative;
+  z-index: 2;
+}
+
+.admin-rail-head {
+  padding: 14px 14px 8px;
+}
+
+.admin-rail-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.admin-rail-brand img {
+  height: 28px;
+  object-fit: contain;
+}
+
+.admin-rail-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--on-rail-muted);
+}
+
+.admin-rail-title {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  color: #fff;
+  margin-top: 2px;
+}
+
+.admin-rail-sub {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--on-rail-muted);
+}
+
+.admin-rail-sub b {
+  color: var(--on-rail);
+}
+
+.admin-back {
+  margin: 2px 12px 6px;
+  min-height: 42px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  background: rgba(255, 255, 255, .06);
+  border-color: rgba(255, 255, 255, .14);
+  color: var(--on-rail);
+  font-size: 12px;
+}
+
+.admin-back:hover {
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+}
+
+.admin-rail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 12px 14px 12px;
+}
+
+.admin-rail-foot {
+  flex: 0 0 auto;
+  margin: 0 12px;
+  padding: 10px 2px 12px;
+  border-top: 1px solid rgba(255, 255, 255, .1);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--on-rail-muted);
+}
+
+/* ------------------------------------------------------------- branches */
+
+.admin-branch-group {
+  position: relative;
+  padding-left: 16px;
+  margin-bottom: 4px;
+}
+
+.admin-branch-group::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: rgba(255, 255, 255, .1);
+  transition: background .2s ease;
+}
+
+.admin-branch-group.is-open::before {
+  background: rgba(217, 119, 6, .38);
+}
+
+.admin-branch-parent {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--on-rail-muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+
+.admin-branch-parent::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--rail-2);
+  border: 1px solid #52627a;
+  transform: translateY(-50%);
+  transition: background .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+
+.admin-branch-parent:hover {
+  background: rgba(255, 255, 255, .05);
+  color: #fff;
+}
+
+.admin-branch-parent.is-active {
+  color: #fff;
+  background: rgba(217, 119, 6, .14);
+  border-color: rgba(217, 119, 6, .3);
+}
+
+.admin-branch-parent.is-active::before {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+  box-shadow: 0 0 0 4px rgba(217, 119, 6, .16);
+}
+
+.admin-branch-chevron {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1;
+  color: #64748b;
+  transition: transform .2s ease, color .2s ease;
+}
+
+.admin-branch-group.is-open .admin-branch-chevron {
+  transform: rotate(180deg);
+  color: var(--accent-2);
+}
+
+.admin-branch-children {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 6px 6px;
+  padding-left: 14px;
+  border-left: 1px solid rgba(255, 255, 255, .12);
+  animation: adminBranchIn .18s ease;
+}
+
+@keyframes adminBranchIn {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.admin-branch-child {
+  position: relative;
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #8a9bb2;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease;
+}
+
+.admin-branch-child::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  top: 50%;
+  width: 10px;
+  height: 1px;
+  background: rgba(255, 255, 255, .18);
+  transition: background .16s ease, width .16s ease;
+}
+
+.admin-branch-child:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, .04);
+}
+
+.admin-branch-child.is-active {
+  color: #fff;
+  background: rgba(217, 119, 6, .18);
+}
+
+.admin-branch-child.is-active::before {
+  width: 14px;
+  background: var(--accent-2);
+}
+
+.admin-branch-tag {
+  margin-left: auto;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--on-rail-muted);
+  opacity: .75;
+}
+
+.admin-branch-child.is-active .admin-branch-tag {
+  color: var(--accent-2);
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------- content */
+
+.admin-panel .admin-content {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 0;
+  background: var(--bg);
+}
+
+.admin-context {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 24px 13px;
+  background: rgba(238, 242, 247, .94);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+}
+
+.admin-context-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.admin-context-title {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -.025em;
+  color: var(--text);
+  margin-top: 2px;
+}
+
+.admin-context-desc {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 70ch;
+}
+
+.admin-context-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.admin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.admin-chip-ok {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.admin-chip-muted {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.admin-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.admin-view {
+  padding: 20px 24px 32px;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------- compact */
+
+@media (max-width: 1100px) {
+  .admin-rail { width: 232px; }
+  .admin-context { padding: 12px 18px; }
+  .admin-view { padding: 16px 18px 28px; }
+  .admin-context-desc { display: none; }
+}
+
+@media (max-width: 900px) {
+  .admin-rail { width: 216px; }
+  .admin-rail-title { font-size: 17px; }
+  .admin-context { flex-direction: column; gap: 8px; }
+  .admin-context-meta { padding-top: 0; justify-content: flex-start; }
+}
+
+@media (max-height: 760px) {
+  .admin-rail-head { padding-top: 10px; padding-bottom: 4px; }
+  .admin-rail-title { font-size: 17px; }
+  .admin-branch-parent { min-height: 40px; }
+  .admin-branch-child { min-height: 34px; }
+}

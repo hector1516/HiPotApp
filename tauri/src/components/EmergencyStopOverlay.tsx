@@ -19,36 +19,46 @@ export function EmergencyStopOverlay({ onCollapse, connected, raw, inverted, add
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      onClick={onCollapse}
-      style={{ cursor: 'pointer' }}
     >
       <div className="estop-pulse" />
 
-      <motion.div
-        className="estop-button"
-        animate={{ scale: [1, 1.045, 1] }}
-        transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut' }}
-      >
-        <svg viewBox="0 0 220 220" width="100%" height="100%" aria-hidden>
-          <ellipse cx="110" cy="196" rx="78" ry="16" fill="rgba(0,0,0,.26)" />
-          <rect x="78" y="142" width="64" height="48" rx="10" fill="#7f1d1d" />
-          <rect x="88" y="132" width="44" height="18" rx="6" fill="#991b1b" />
-          <circle cx="110" cy="104" r="72" fill="#dc2626" stroke="#7f1d1d" strokeWidth="10" />
-          <circle cx="110" cy="104" r="56" fill="#b91c1c" />
-          <text
-            x="110"
-            y="113"
-            textAnchor="middle"
-            fontFamily="Segoe UI, sans-serif"
-            fontSize="22"
-            fontWeight="900"
-            fill="#fff"
-            letterSpacing="2"
-          >
-            STOP
+      <div className="estop-core-wrap">
+        <svg className="estop-circular" viewBox="0 0 320 320" aria-hidden="true">
+          <defs>
+            <path id="estop-ring-path" d="M160,160 m-128,0 a128,128 0 1,1 256,0 a128,128 0 1,1 -256,0" />
+          </defs>
+          <text>
+            <textPath href="#estop-ring-path" startOffset="0">
+              PARO DE EMERGENCIA • LIBERA EL BOTÓN FÍSICO •
+            </textPath>
           </text>
         </svg>
-      </motion.div>
+        <motion.div
+          className="estop-button"
+          animate={{ scale: [1, 1.045, 1] }}
+          transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <svg viewBox="0 0 220 220" width="100%" height="100%" aria-hidden>
+            <ellipse cx="110" cy="196" rx="78" ry="16" fill="rgba(0,0,0,.26)" />
+            <rect x="78" y="142" width="64" height="48" rx="10" fill="#7f1d1d" />
+            <rect x="88" y="132" width="44" height="18" rx="6" fill="#991b1b" />
+            <circle cx="110" cy="104" r="72" fill="#dc2626" stroke="#7f1d1d" strokeWidth="10" />
+            <circle cx="110" cy="104" r="56" fill="#b91c1c" />
+            <text
+              x="110"
+              y="113"
+              textAnchor="middle"
+              fontFamily="Segoe UI, sans-serif"
+              fontSize="22"
+              fontWeight="900"
+              fill="#fff"
+              letterSpacing="2"
+            >
+              STOP
+            </text>
+          </svg>
+        </motion.div>
+      </div>
 
       <div className="estop-title">PARO DE EMERGENCIA</div>
       <div className="estop-sub">El botón físico está presionado</div>

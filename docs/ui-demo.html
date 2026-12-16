@@ -1,0 +1,1548 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HiPotApp · Demo de rediseño</title>
+  <style>
+    :root {
+      --ink: #060a11;
+      --ink-2: #0b121d;
+      --ink-3: #101a29;
+      --line: rgba(255,255,255,.12);
+      --text: #edf4ff;
+      --muted: #8a9ab1;
+      --orange: #f59e0b;
+      --orange-2: #ffc24d;
+      --green: #4ade80;
+      --red: #fb7185;
+      --blue: #60a5fa;
+      --paper: #eef2f7;
+      --paper-line: #d7e0eb;
+      --paper-text: #142033;
+      --r: 16px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: #05080d;
+      color: var(--text);
+      font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+    button { font: inherit; cursor: pointer; }
+    .desktop { min-height: 100%; display: flex; flex-direction: column; background: #05080d; }
+    .station { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+    .station::before {
+      content: ""; position: absolute; inset: 0;
+      background:
+        radial-gradient(900px 520px at 85% 5%, rgba(245,158,11,.12), transparent 60%),
+        radial-gradient(700px 500px at 5% 60%, rgba(56,189,248,.06), transparent 60%);
+      pointer-events: none;
+    }
+    .topbar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      z-index: 20;
+      min-height: 62px;
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 18px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(6,10,17,.92), rgba(6,10,17,.62));
+      backdrop-filter: blur(14px);
+      opacity: 0;
+      transform: translateY(-100%);
+      pointer-events: none;
+      transition: opacity .25s ease, transform .25s ease;
+    }
+    .station.show-chrome .topbar { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 900; letter-spacing: -.04em; font-size: 20px; white-space: nowrap; }
+    .brand img { width: 34px; height: 34px; object-fit: contain; }
+    .brand em { font-style: normal; color: var(--orange); }
+    .chips {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .25s ease, transform .25s ease;
+      transform: translate(-50%, -4px);
+    }
+    .station.show-chrome .chips { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      min-height: 23px; padding: 3px 8px; border: 1px solid var(--line);
+      border-radius: 999px; color: var(--muted); font-size: 9px; font-weight: 800;
+      letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+    }
+    .chip::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .chip.ok { color: var(--green); border-color: rgba(74,222,128,.28); }
+    .chip.warn { color: var(--orange-2); border-color: rgba(245,158,11,.28); }
+    .spacer { flex: 1; }
+    .top-actions {
+      display: flex;
+      gap: 3px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-4px);
+      transition: opacity .25s ease, transform .25s ease;
+    }
+    .station.show-chrome .top-actions { opacity: 1; pointer-events: auto; transform: translateY(0); }
+    .icon-btn {
+      width: 40px; height: 40px; display: grid; place-items: center;
+      color: var(--muted); background: transparent; border: 1px solid transparent;
+      border-radius: 9px;
+    }
+    .icon-btn:hover, .icon-btn:focus-visible { color: var(--text); border-color: var(--line); background: rgba(255,255,255,.05); outline: none; }
+    .icon-btn svg { width: 18px; height: 18px; }
+    .station-main {
+      position: relative; z-index: 2; flex: 1; min-height: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px 30px 20px;
+    }
+    .eyebrow { color: var(--orange); font-size: 10px; letter-spacing: .22em; text-transform: uppercase; font-weight: 900; }
+    .live-state {
+      margin-top: 6px; font-size: clamp(28px, 4.2vw, 50px); line-height: 1;
+      letter-spacing: .05em; font-weight: 900; color: var(--muted);
+    }
+    .live-state.run { color: var(--orange); }
+    .live-state.pass { color: var(--green); }
+    .live-state.fail { color: var(--red); }
+    .live-value {
+      margin-top: 2px; font-size: clamp(92px, 14vw, 176px); line-height: .9;
+      font-weight: 900; letter-spacing: -.08em; color: var(--text);
+    }
+    .live-value span { font-size: .25em; color: var(--muted); letter-spacing: 0; margin-left: 8px; }
+    .live-value.pass { color: var(--green); }
+    .live-value.fail { color: var(--red); }
+    .live-current { margin-top: 4px; font-size: clamp(28px, 4vw, 44px); color: var(--muted); font-weight: 700; }
+    .live-current b { color: var(--text); font-weight: 900; }
+    .live-detail { margin-top: 3px; color: var(--muted); font-size: 11px; letter-spacing: .04em; }
+    .live-value.electrical { color: var(--orange-2); }
+    .component-strip {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      max-width: 820px;
+    }
+    .component-strip.hidden { display: none; }
+    .component-chip {
+      min-width: 92px;
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255,255,255,.025);
+      text-align: center;
+      color: var(--muted);
+      font-size: 9px;
+    }
+    .component-chip b { display: block; color: #c6d5e8; font-size: 10px; letter-spacing: .08em; }
+    .component-chip span { display: block; margin-top: 2px; color: var(--text); font-size: 13px; font-weight: 800; }
+    .component-chip.active { border-color: rgba(245,158,11,.48); background: rgba(245,158,11,.1); }
+    .component-chip.active span { color: var(--orange-2); }
+    .component-chip.pass span { color: var(--green); }
+    .component-chip.fail span { color: var(--red); }
+
+    .station-foot {
+      position: relative;
+      width: 100%; max-width: 1180px; display: flex; justify-content: space-between; align-items: end;
+      gap: 16px; padding-top: 14px; border-top: 1px solid var(--line);
+      color: var(--muted); font-size: 11px; flex-wrap: wrap;
+    }
+    .time-progress {
+      width: min(760px, 100%);
+      margin-top: 18px;
+      padding: 0 4px;
+    }
+    .time-progress-head {
+      display: flex; justify-content: space-between; align-items: baseline;
+      gap: 10px; margin-bottom: 6px; color: var(--muted);
+      font-size: 9px; letter-spacing: .12em; text-transform: uppercase;
+    }
+    .time-progress-head b { color: var(--orange-2); font-size: 15px; letter-spacing: -.01em; }
+    .time-track {
+      height: 5px; border-radius: 999px; overflow: hidden;
+      background: rgba(255,255,255,.08);
+    }
+    .time-bar-fill {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--orange), var(--orange-2));
+      transform-origin: left center;
+      transition: width 1s linear;
+    }
+    .foot-right { display: flex; align-items: center; gap: 10px; }
+    .meta { display: flex; gap: 22px; flex-wrap: wrap; }
+    .meta span { display: block; font-size: 8px; letter-spacing: .14em; text-transform: uppercase; color: #5f7189; margin-bottom: 2px; }
+    .meta b { color: #bfd0e5; font-size: 11px; }
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(900px 560px at 50% 100%, rgba(245,158,11,.11), transparent 65%),
+        radial-gradient(700px 420px at 20% 10%, rgba(56,189,248,.05), transparent 65%);
+      background-size: cover;
+      background-position: center;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .watermark {
+      position: absolute;
+      left: 50%;
+      bottom: -30%;
+      transform: translateX(-50%);
+      width: 760px;
+      opacity: .032;
+      filter: grayscale(1);
+      pointer-events: none;
+    }
+    .demo-bar {
+      position: fixed; z-index: 100; left: 50%; bottom: 14px;
+      transform: translate(-50%, 14px);
+      display: flex; gap: 3px; align-items: center; padding: 5px;
+      border: 1px solid var(--line); border-radius: 999px;
+      background: rgba(9,14,23,.82); backdrop-filter: blur(16px);
+      box-shadow: 0 12px 40px rgba(0,0,0,.44);
+      opacity: 0; pointer-events: none;
+      transition: opacity .25s ease, transform .25s ease;
+      overflow: visible;
+    }
+    .demo-bar::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background:
+        radial-gradient(45% 90% at 20% 50%, rgba(245,158,11,.22), transparent 70%),
+        radial-gradient(40% 100% at 70% 50%, rgba(56,189,248,.12), transparent 70%),
+        radial-gradient(30% 90% at 90% 50%, rgba(74,222,128,.10), transparent 70%);
+      background-size: 180% 100%;
+      filter: blur(12px);
+      animation: dockLiquid 7s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .demo-bar > * { position: relative; z-index: 1; }
+    @keyframes dockLiquid {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+    body.chrome-open .demo-bar { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+    .dock-sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+    .demo-bar span { color: #64748b; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; padding: 0 7px; }
+    .demo-bar button.dock-item {
+      width: 42px; height: 44px;
+      display: grid; place-items: center;
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      border-radius: 12px; padding: 0;
+      transform-origin: center bottom;
+      transition: transform .12s cubic-bezier(.2, .8, .2, 1), background .18s ease, color .18s ease;
+      will-change: transform;
+      position: relative;
+      overflow: visible;
+    }
+    .dock-item svg { width: 19px; height: 19px; position: relative; z-index: 2; }
+    .dock-item:hover, .dock-item:focus-visible { color: var(--text); background: rgba(255,255,255,.06); outline: none; }
+    .dock-item.active { background: var(--orange); color: var(--ink); }
+    .dock-item.active::after {
+      content: "";
+      position: absolute;
+      left: 50%; bottom: -4px;
+      width: 4px; height: 4px;
+      border-radius: 50%;
+      background: var(--orange-2);
+      transform: translateX(-50%);
+    }
+    .dock-tooltip {
+      position: absolute;
+      left: 50%; bottom: calc(100% + 10px);
+      transform: translateX(-50%);
+      padding: 5px 8px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: rgba(8,13,22,.94);
+      color: #d9e4f5;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: .03em;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .15s ease, transform .15s ease;
+    }
+    .dock-item:hover .dock-tooltip, .dock-item:focus-visible .dock-tooltip, .dock-item.holding .dock-tooltip {
+      opacity: 1; transform: translate(-50%, -2px);
+    }
+    .dock-fill {
+      position: absolute; left: 3px; right: 3px; bottom: 2px; height: 0;
+      border-radius: 8px;
+      background: linear-gradient(180deg, transparent, rgba(245,158,11,.42));
+      pointer-events: none;
+      transition: height .05s linear;
+    }
+    .dock-item.holding { border-color: rgba(245,158,11,.45); }
+    .dock-item.done { color: var(--green); }
+    .win {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      flex-direction: column; background: var(--ink); overflow: hidden;
+    }
+    .win.open { display: flex; }
+    .win-chrome {
+      min-height: 46px; display: flex; align-items: center; gap: 10px;
+      padding: 0 14px; border-bottom: 1px solid var(--line);
+      background: #0b111b; color: #aebbd0; font-size: 12px; flex-shrink: 0;
+    }
+    .win-dots { display: flex; gap: 5px; }
+    .win-dots i { width: 8px; height: 8px; border-radius: 50%; background: #334155; display: block; }
+    .win-dots i:nth-child(1) { background: #fb7185; }
+    .win-dots i:nth-child(2) { background: #f59e0b; }
+    .win-dots i:nth-child(3) { background: #4ade80; }
+    .win-title { font-weight: 800; letter-spacing: .01em; }
+    .win-close {
+      margin-left: auto; width: 34px; height: 34px; border: 1px solid var(--line);
+      border-radius: 8px; background: transparent; color: var(--muted); font-size: 19px;
+    }
+    .win-close:hover { color: #fff; border-color: rgba(255,255,255,.3); }
+    .win-body { flex: 1; min-height: 0; overflow: auto; }
+    .manual-body { display: grid; grid-template-columns: .85fr 1.55fr; gap: 16px; padding: 20px; min-height: 100%; }
+    .manual-top {
+      grid-column: 1 / -1;
+      display: flex; align-items: end; gap: 12px; flex-wrap: wrap;
+      padding-bottom: 12px; border-bottom: 1px solid var(--line);
+    }
+    .manual-field { display: flex; flex-direction: column; gap: 4px; min-width: 170px; }
+    .manual-field label { color: var(--muted); font-size: 9px; letter-spacing: .12em; text-transform: uppercase; font-weight: 800; }
+    .manual-select {
+      min-height: 38px; border: 1px solid var(--line); border-radius: 8px;
+      background: #0c1421; color: var(--text); padding: 0 10px; font-size: 12px;
+    }
+    .manual-count { color: var(--muted); font-size: 10px; margin-left: auto; padding-bottom: 10px; }
+    .manual-foot {
+      grid-column: 1 / -1;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding-top: 12px; border-top: 1px solid var(--line);
+    }
+    .manual-meta { color: var(--muted); font-size: 10px; }
+    .manual-meta b { color: #c3d1e5; }
+    .manual-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+    .manual-msg { color: var(--muted); font-size: 10px; width: 100%; }
+    .manual-msg.ok { color: var(--green); }
+    .manual-hipot {
+      position: relative; overflow: hidden; border: 1px solid rgba(245,158,11,.3);
+      border-radius: 14px;
+      background: radial-gradient(520px 300px at 20% 0%, rgba(245,158,11,.16), transparent 70%), rgba(12,20,33,.72);
+      backdrop-filter: blur(8px);
+      padding: 22px; display: flex; flex-direction: column; justify-content: center;
+      cursor: pointer; user-select: none; touch-action: none;
+    }
+    .manual-hipot > *:not(.hipot-hold-fill) { position: relative; z-index: 1; }
+    .hipot-hold-fill {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 0;
+      background: linear-gradient(180deg, transparent, rgba(245,158,11,.26));
+      transition: height .05s linear; pointer-events: none;
+    }
+    .manual-hipot.holding { border-color: var(--orange); }
+    .manual-hipot.tested { border-color: rgba(74,222,128,.5); }
+    .manual-hipot.tested .hipot-hold-fill { background: linear-gradient(180deg, transparent, rgba(74,222,128,.18)); }
+    .manual-hipot .val { margin-top: 16px; font-size: clamp(66px, 8vw, 112px); line-height: .9; letter-spacing: -.07em; font-weight: 900; }
+    .manual-hipot .val span { font-size: .25em; color: var(--muted); letter-spacing: 0; margin-left: 7px; }
+    .manual-hipot .mA { margin-top: 8px; font-size: clamp(26px, 3.2vw, 38px); color: var(--muted); }
+    .manual-hipot .mA b { color: var(--text); }
+    .badge { margin-top: 18px; align-self: flex-start; border: 1px solid rgba(74,222,128,.38); background: rgba(74,222,128,.12); color: var(--green); border-radius: 999px; padding: 6px 12px; font-size: 10px; font-weight: 900; letter-spacing: .12em; }
+    .badge.ready { color: var(--muted); background: rgba(255,255,255,.04); border-color: var(--line); }
+    .manual-hint { margin-top: 8px; color: var(--muted); font-size: 9px; text-align: center; }
+    .manual-note { margin-top: auto; padding-top: 18px; color: var(--muted); font-size: 10px; line-height: 1.6; }
+    .device-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+    .device {
+      position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 12px;
+      background: rgba(12,20,33,.72); backdrop-filter: blur(8px);
+      padding: 12px; min-height: 172px; display: flex; flex-direction: column;
+      cursor: pointer; user-select: none; touch-action: none;
+    }
+    .device > *:not(.device-hold-fill) { position: relative; z-index: 1; }
+    .device-hold-fill {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 0;
+      background: linear-gradient(180deg, transparent, rgba(245,158,11,.3));
+      pointer-events: none; transition: height .05s linear;
+    }
+    .device.holding { border-color: rgba(245,158,11,.6); }
+    .device.tested { border-color: rgba(74,222,128,.45); }
+    .device.tested .device-hold-fill { background: linear-gradient(180deg, transparent, rgba(74,222,128,.18)); }
+    .device-head { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; }
+    .device-head b { letter-spacing: .05em; }
+    .device-head small { color: var(--muted); font-size: 9px; }
+    .device-read { display: flex; align-items: baseline; gap: 4px; margin: 14px 0 2px; }
+    .device-read b { font-size: clamp(30px, 3.8vw, 48px); line-height: .9; letter-spacing: -.055em; color: var(--text); font-weight: 900; }
+    .device-read span { color: var(--muted); font-size: 13px; font-weight: 800; }
+    .device-range { color: var(--muted); font-size: 9px; }
+    .device-range em { font-style: normal; color: var(--green); font-weight: 900; }
+    .device-range em.bad { color: var(--red); }
+    .device-action { margin-top: auto; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.08); color: var(--orange); text-align: center; font-size: 9px; font-weight: 900; }
+    .device.tested .device-action { color: var(--green); }
+    .admin { background: var(--paper); color: var(--paper-text); }
+    .admin .win-chrome { background: #e7edf5; color: #536278; border-bottom-color: var(--paper-line); }
+    .admin .win-close { border-color: var(--paper-line); color: #536278; }
+    .admin-body { display: grid; grid-template-columns: 200px 1fr; min-height: 100%; }
+    .admin-nav { background: #0e1727; padding: 16px 10px; }
+    .admin-nav .nav-title { color: #fff; font-weight: 900; font-size: 17px; padding: 0 8px 16px; }
+    .admin-nav .nav-group { color: #6b7d95; font-size: 8px; letter-spacing: .16em; text-transform: uppercase; padding: 13px 8px 4px; }
+    .admin-nav button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: #8a9bb2; border-radius: 7px; padding: 8px 9px; font-size: 11px; border-left: 2px solid transparent; }
+    .admin-nav button.active { color: #fff; background: rgba(245,158,11,.16); border-left-color: var(--orange); }
+    .admin-nav.branched { padding-left: 8px; }
+    .branch-group { position: relative; padding-left: 15px; margin-bottom: 2px; }
+    .branch-group::before {
+      content: ""; position: absolute; left: 4px; top: 0; bottom: 0;
+      width: 1px; background: rgba(255,255,255,.1);
+      transition: background .2s ease;
+    }
+    .branch-group.open::before { background: rgba(245,158,11,.32); }
+    .branch-parent {
+      display: flex !important; align-items: center; justify-content: space-between;
+      position: relative; border-left-color: transparent !important;
+    }
+    .branch-parent::before {
+      content: ""; position: absolute; left: -13px; top: 50%;
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #0e1727; border: 1px solid #52627a;
+      transform: translateY(-50%);
+    }
+    .branch-parent::after {
+      content: "⌄"; color: #64748b; font-size: 12px;
+      transition: transform .2s ease;
+    }
+    .branch-group.open .branch-parent::after { transform: rotate(180deg); color: var(--orange); }
+    .branch-parent.active::before { background: var(--orange); border-color: var(--orange); }
+    .branch-children {
+      max-height: 0; overflow: hidden;
+      margin-left: 3px; padding-left: 15px;
+      border-left: 1px solid rgba(255,255,255,.12);
+      transition: max-height .28s ease;
+    }
+    .branch-group.open .branch-children { max-height: 320px; }
+    .branch-child {
+      position: relative; padding: 7px 8px !important;
+      font-size: 10px !important; color: #7e8fa6 !important;
+      border-left: 0 !important;
+    }
+    .branch-child::before {
+      content: ""; position: absolute; left: -16px; top: 50%;
+      width: 11px; height: 1px; background: rgba(255,255,255,.18);
+      transition: background .2s ease, width .2s ease;
+    }
+    .branch-child:hover { color: #fff !important; background: rgba(255,255,255,.04) !important; }
+    .branch-child.active { color: #fff !important; background: rgba(245,158,11,.12) !important; }
+    .branch-child.active::before { width: 15px; background: var(--orange); }
+    .admin-content { padding: 24px; background: var(--paper); }
+    .admin-content h2 { margin: 0 0 5px; font-size: 24px; letter-spacing: -.03em; }
+    .admin-content p { margin: 0 0 16px; color: #64748b; font-size: 11px; }
+    .admin-tools { display: flex; gap: 7px; margin-bottom: 12px; }
+    .admin-tools input { flex: 1; min-height: 38px; border: 1px solid var(--paper-line); border-radius: 8px; background: #fff; padding: 0 10px; }
+    .admin-tools button { border: 0; background: #0e1727; color: #fff; border-radius: 8px; padding: 0 14px; font-size: 11px; font-weight: 800; }
+    .admin-alert { display: flex; gap: 8px; align-items: center; padding: 10px 12px; margin-bottom: 12px; border: 1px solid #f2d28b; border-radius: 8px; background: #fff8e6; color: #9a6a09; font-size: 11px; }
+    .table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--paper-line); border-radius: 10px; overflow: hidden; font-size: 11px; }
+    .table th { background: #f8fafc; color: #64748b; text-align: left; font-size: 8px; letter-spacing: .12em; text-transform: uppercase; padding: 9px; }
+    .table td { padding: 10px 9px; border-top: 1px solid #e7edf5; }
+    .table b { font-size: 12px; }
+    .tag { display: inline-block; padding: 3px 7px; border-radius: 999px; font-size: 8px; font-weight: 900; }
+    .tag.ok { background: #eaf8ef; color: #15803d; }
+    .tag.wait { background: #fff8e6; color: #a16207; }
+    .mini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 12px; }
+    .mini-card { background: #fff; border: 1px solid var(--paper-line); border-radius: 10px; padding: 13px; }
+    .mini-card h4 { margin: 0 0 4px; font-size: 12px; }
+    .mini-card p { margin: 0; color: #64748b; font-size: 10px; }
+    .mini-value { margin-top: 8px; font-size: 25px; font-weight: 900; letter-spacing: -.04em; color: #142033; }
+    .mini-value small { font-size: 10px; color: #64748b; letter-spacing: 0; }
+    .led-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
+    .led { width: 12px; height: 12px; border-radius: 50%; background: #d5deea; border: 2px solid #fff; box-shadow: 0 0 0 1px #d5deea; }
+    .led.on { background: #4ade80; box-shadow: 0 0 0 1px #4ade80, 0 0 12px rgba(74,222,128,.45); }
+    .led.orange { background: #f59e0b; box-shadow: 0 0 0 1px #f59e0b, 0 0 12px rgba(245,158,11,.4); }
+    .admin-nav button { cursor: pointer; }
+    .admin-nav button:hover { color: #fff; }
+    .boot-layer {
+      position: fixed; inset: 0; z-index: 80; display: none; place-items: center; padding: 24px;
+      background: rgba(4,8,14,.46); backdrop-filter: blur(8px);
+    }
+    .boot-layer.open { display: grid; }
+    .boot-card {
+      width: min(720px, 94vw); padding: 26px 28px;
+      border: 1px solid rgba(255,255,255,.18); border-radius: 18px;
+      background: rgba(13,21,34,.76); box-shadow: 0 30px 90px rgba(0,0,0,.5);
+      backdrop-filter: blur(20px);
+    }
+    .boot-head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .boot-head img { width: 44px; height: 44px; object-fit: contain; }
+    .boot-head b { display: block; font-size: 21px; letter-spacing: -.03em; }
+    .boot-head b em { font-style: normal; color: var(--orange); }
+    .boot-head small { display: block; color: var(--muted); font-size: 9px; letter-spacing: .14em; text-transform: uppercase; }
+    .boot-main { display: grid; grid-template-columns: 148px 1fr; gap: 22px; align-items: center; }
+    .boot-ring {
+      --p: 0%;
+      width: 128px; height: 128px; border-radius: 50%; display: grid; place-items: center;
+      background: conic-gradient(var(--orange) var(--p), rgba(255,255,255,.08) 0);
+      position: relative; font-size: 28px; font-weight: 900;
+    }
+    .boot-ring::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: #0d1522; }
+    .boot-ring span { position: relative; }
+    .boot-ring small { position: absolute; bottom: 28px; font-size: 8px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+    .services { display: grid; gap: 5px; }
+    .service { display: flex; justify-content: space-between; gap: 10px; padding: 7px 9px; border: 1px solid rgba(255,255,255,.08); border-radius: 7px; color: var(--muted); font-size: 11px; }
+    .service b { color: #c5d4e7; }
+    .service .ok { color: var(--green); }
+    .service .wait { color: var(--orange-2); }
+    .boot-foot { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid rgba(255,255,255,.1); margin-top: 16px; padding-top: 10px; color: var(--muted); font-size: 10px; }
+    .boot-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .btn {
+      min-height: 42px; border: 1px solid var(--line); background: rgba(255,255,255,.06);
+      backdrop-filter: blur(8px); color: var(--text); border-radius: 9px;
+      padding: 10px 15px; font-size: 12px; font-weight: 800;
+    }
+    .btn.primary { background: var(--orange); color: var(--ink); border-color: var(--orange); }
+    .manual-print { margin-left: 4px; }
+    .note { color: var(--muted); font-size: 10px; }
+    @media (max-width: 800px) {
+      .chips { display: none; }
+      .manual-body { grid-template-columns: 1fr; }
+      .device-grid { grid-template-columns: repeat(2, 1fr); }
+      .admin-body { grid-template-columns: 1fr; }
+      .admin-nav { display: none; }
+      .boot-main { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+      .hero-image-slot { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" class="goo-filter" aria-hidden="true">
+    <defs>
+      <filter id="goo">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
+        <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9" result="goo" />
+        <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+      </filter>
+    </defs>
+  </svg>
+
+  <button class="bell-button" id="bellButton" type="button" onclick="toggleBell(event)" aria-label="Notificaciones">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></svg>
+    <span class="bell-badge" id="bellBadge">0</span>
+  </button>
+  <div class="bell-panel" id="bellPanel">
+    <div class="bell-head"><b>Notificaciones</b><button type="button" onclick="openLogPopup()">Ver log</button></div>
+    <div class="bell-list" id="bellList"></div>
+  </div>
+
+  <div class="desktop">
+    <section class="station">
+      <header class="topbar">
+        <div class="brand"><img src="../tauri/public/logo.png" alt="" /> HiPot<em>App</em></div>
+        <div class="chips">
+          <span class="chip ok">PLC en línea</span>
+          <span class="chip ok">Hipot listo</span>
+          <span class="chip ok">SQL local</span>
+        </div>
+        <span class="spacer"></span>
+      </header>
+
+      <main class="station-main" id="stationMain">
+        <div class="hero-bg"></div>
+        <img class="watermark" src="../tauri/public/logo.png" alt="" />
+        <div class="eyebrow">Prueba automática · Hipot</div>
+        <div class="live-state run" id="liveState">MIDIENDO</div>
+        <div class="live-value" id="liveValue">1.50<span>kV</span></div>
+        <div class="live-current"><b id="liveCurrent">4.216</b> <span id="liveCurrentUnit">mA</span></div>
+        <div class="live-detail" id="liveDetail">Hipot 3865 · prueba en curso</div>
+        <div class="time-progress">
+          <div class="time-progress-head"><span>Tiempo restante</span><b id="liveCountdown">10s</b></div>
+          <div class="time-track"><span class="time-bar-fill" id="timeBarFill"></span></div>
+        </div>
+        <div class="component-strip hidden" id="componentStrip">
+          <div class="component-chip active"><b>FAN</b><span>0.450 A</span></div>
+          <div class="component-chip"><b>DOOR</b><span>2.100 A</span></div>
+          <div class="component-chip"><b>FRAME</b><span>0.800 A</span></div>
+          <div class="component-chip"><b>DRAIN</b><span>2.020 A</span></div>
+          <div class="component-chip"><b>DEFROST</b><span>0.840 A</span></div>
+          <div class="component-chip"><b>LIGHT</b><span>0.320 A</span></div>
+        </div>
+        <div class="station-foot">
+          <div class="meta">
+            <div><span>Receta</span><b>RL-120</b></div>
+            <div><span>Serie</span><b>SN-001</b></div>
+            <div><span>Lote</span><b>BATCH-001</b></div>
+            <div><span>Voltaje</span><b>120 V</b></div>
+          </div>
+          <div class="foot-right">
+            <span>Hipot 3865 · <span id="liveFoot">prueba en curso</span></span>
+          </div>
+        </div>
+      </main>
+    </section>
+  </div>
+
+  <div class="demo-bar" role="group" aria-label="Menú de la estación">
+    <span class="dock-goo" id="dockGoo" aria-hidden="true"></span>
+    <button class="dock-item" data-state="idle" aria-label="Sin prueba">
+      <span class="dock-tooltip">Sin prueba</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4v8"/></svg>
+    </button>
+    <button class="dock-item active" data-state="run" aria-label="Hipot">
+      <span class="dock-tooltip">Hipot</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+    </button>
+    <button class="dock-item" data-state="electrical" aria-label="Eléctrica">
+      <span class="dock-tooltip">Eléctrica</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>
+    </button>
+    <button class="dock-item" data-state="pass" aria-label="PASS">
+      <span class="dock-tooltip">PASS</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg>
+    </button>
+    <button class="dock-item" data-state="fail" aria-label="FAIL">
+      <span class="dock-tooltip">FAIL</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+    <span class="dock-sep" aria-hidden="true"></span>
+    <button class="dock-item" data-action="manual" aria-label="Manual">
+      <span class="dock-tooltip">Manual</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/></svg>
+    </button>
+    <button class="dock-item" data-action="admin" aria-label="Configurar">
+      <span class="dock-tooltip">Configurar</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+    </button>
+    <button class="dock-item" data-action="boot" aria-label="Boot">
+      <span class="dock-tooltip">Boot</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v9"/><path d="M7 7a7 7 0 1 0 10 0"/></svg>
+    </button>
+    <button class="dock-item" data-action="history" aria-label="Historial">
+      <span class="dock-tooltip">Historial</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg>
+    </button>
+    <button class="dock-item" data-action="reprint" aria-label="Reimprimir">
+      <span class="dock-tooltip">Reimprimir</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 9V4h10v5M7 17H5v-6h14v6h-2"/><path d="M7 14h10v4H7z"/></svg>
+    </button>
+    <button class="dock-item" data-action="logs" aria-label="Logs">
+      <span class="dock-tooltip">Logs</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>
+    </button>
+    <button class="dock-item danger" data-action="estop" aria-label="Simular paro de emergencia">
+      <span class="dock-tooltip">Paro de emergencia</span><span class="dock-fill"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 9V6a4 4 0 0 1 8 0v3"/><path d="M6 9h12l-1.5 10h-9z"/><path d="M12 13v3"/></svg>
+    </button>
+  </div>
+
+  <section class="win" id="win-manual" aria-label="Ventana Manual">
+    <div class="win-chrome">
+      <span class="win-dots"><i></i><i></i><i></i></span>
+      <span class="win-title">Manual · Estación de pruebas</span>
+      <button class="win-close" onclick="closeWin('manual')" aria-label="Cerrar">×</button>
+    </div>
+    <div class="win-body manual-body">
+      <div class="manual-top">
+        <div class="manual-field">
+          <label>Receta</label>
+          <select class="manual-select" id="manualRecipe">
+            <option value="RL-120">RL-120 · Consumos 120 VAC</option>
+            <option value="RL-220">RL-220 · Consumos 220 VAC</option>
+            <option value="TEST-110">TEST-110 · Prueba 110 V</option>
+          </select>
+        </div>
+        <div class="manual-field">
+          <label>Voltaje</label>
+          <select class="manual-select" id="manualVoltage">
+            <option value="110">110 V</option>
+            <option value="120" selected>120 V</option>
+            <option value="220">220 V</option>
+          </select>
+        </div>
+        <button class="btn manual-print" onclick="printLabelDemo()">Probar impresión</button>
+        <div class="manual-count" id="manualCount">6 dispositivos</div>
+      </div>
+
+      <div class="manual-hipot" id="manualHipotPanel" role="button" tabindex="0" aria-label="Mantener presionado para iniciar el Hipot">
+        <span class="hipot-hold-fill"></span>
+        <div class="eyebrow">Hipot 3865 · Manual</div>
+        <div class="val">1.50<span>kV</span></div>
+        <div class="mA"><b>4.216</b> mA</div>
+        <div class="badge ready" id="manualBadge">LISTO</div>
+        <div class="manual-hint">Mantén presionado todo el recuadro · 2 s</div>
+        <div class="manual-note" id="manualNote">RL-120 · 120 V · 10 s<br />Mantén presionada una tarjeta para probar.</div>
+      </div>
+
+      <div class="device-grid" id="deviceGrid"></div>
+
+      <div class="manual-foot">
+        <div class="manual-meta" id="manualMeta"><b>RL-120</b> · 120 V · 20 s por dispositivo</div>
+        <div class="manual-msg" id="manualMsg"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="win admin" id="win-admin" aria-label="Ventana Administración">
+    <div class="win-chrome">
+      <span class="win-dots"><i></i><i></i><i></i></span>
+      <span class="win-title">Administración · HiPotApp</span>
+      <button class="win-close" onclick="closeWin('admin')" aria-label="Cerrar">×</button>
+    </div>
+    <div class="win-body admin-body">
+      <nav class="admin-nav branched">
+        <div class="nav-title">Configuración</div>
+
+        <div class="branch-group open">
+          <button class="branch-parent active" data-admin="recipes">Recetas</button>
+        </div>
+
+        <div class="branch-group open">
+          <button class="branch-parent" data-branch>PLC</button>
+          <div class="branch-children">
+            <button class="branch-child" data-admin="plc">Conexión</button>
+            <button class="branch-child" data-admin="calibration">Calibración</button>
+            <button class="branch-child" data-admin="outputs">Salidas y mapeo</button>
+            <button class="branch-child" data-admin="io">Diagnóstico IO</button>
+            <button class="branch-child" data-admin="manual">Manual</button>
+          </div>
+        </div>
+
+        <div class="branch-group">
+          <button class="branch-parent" data-branch>Hipot</button>
+          <div class="branch-children">
+            <button class="branch-child" data-admin="hipot">Conexión</button>
+            <button class="branch-child" data-admin="hipot">Comandos</button>
+            <button class="branch-child" data-admin="hipot">Diagnóstico</button>
+          </div>
+        </div>
+
+        <div class="branch-group">
+          <button class="branch-parent" data-branch>Impresión</button>
+          <div class="branch-children">
+            <button class="branch-child" data-admin="labels">Impresora</button>
+            <button class="branch-child" data-admin="labels">Plantillas y prueba</button>
+          </div>
+        </div>
+
+        <div class="branch-group">
+          <button class="branch-parent" data-branch>Base de datos</button>
+          <div class="branch-children">
+            <button class="branch-child" data-admin="db">Local</button>
+            <button class="branch-child" data-admin="db">Remota</button>
+            <button class="branch-child" data-admin="db">Sincronización</button>
+            <button class="branch-child" data-admin="db">Respaldo</button>
+            <button class="branch-child" data-admin="db">Pruebas</button>
+          </div>
+        </div>
+
+        <div class="branch-group">
+          <button class="branch-parent" data-branch>Sistema</button>
+          <div class="branch-children">
+            <button class="branch-child" data-admin="users">Usuarios</button>
+            <button class="branch-child" data-admin="logs">Logs</button>
+            <button class="branch-child" data-admin="system">Actualización</button>
+            <button class="branch-child" data-admin="system">Seguridad</button>
+            <button class="branch-child" data-admin="system">Salud</button>
+          </div>
+        </div>
+      </nav>
+      <main class="admin-content" id="adminContent">
+        <h2>Recetas</h2>
+        <p>Modelos, componentes, rangos y parámetros Hipot.</p>
+        <div class="admin-tools"><input placeholder="Buscar modelo" /><button>+ Nueva receta</button></div>
+        <div class="admin-alert">Los cambios se aplican al siguiente ciclo, no durante una prueba.</div>
+        <table class="table">
+          <thead><tr><th>Modelo</th><th>Nombre</th><th>Hipot</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>RL-120</b></td><td>Consumos RL 120 VAC</td><td>1500 V · 5 mA · 10 s</td><td><span class="tag ok">Activa</span></td><td>Editar</td></tr>
+            <tr><td><b>RL-220</b></td><td>Consumos RL 220 VAC</td><td>1500 V · 5 mA · 10 s</td><td><span class="tag ok">Activa</span></td><td>Editar</td></tr>
+            <tr><td><b>TEST-110</b></td><td>Prueba 110 V sin Hipot</td><td><span class="tag wait">Hipot omitido</span></td><td><span class="tag ok">Activa</span></td><td>Editar</td></tr>
+          </tbody>
+        </table>
+      </main>
+    </div>
+  </section>
+
+  <div class="boot-layer" id="bootLayer" aria-label="Arranque">
+    <div class="boot-card thought" id="bootCard">
+      <div class="thought-head">
+        <img src="../tauri/public/logo.png" alt="" style="width:24px;height:24px;object-fit:contain" />
+        <span class="thought-live">Iniciando estación</span>
+        <span class="thought-clock" id="bootClock">00:00.0</span>
+      </div>
+      <div class="thought-sub" style="margin-bottom:14px">Comprobando servicios</div>
+      <div class="thought-track" id="thoughtTrack">
+        <div class="thought-step" data-step="0"><span class="thought-dot"></span><b>App</b><small>lista</small></div>
+        <div class="thought-step" data-step="1"><span class="thought-dot"></span><b>SQL</b><small>iniciando</small></div>
+        <div class="thought-step" data-step="2"><span class="thought-dot"></span><b>HiPotDB</b><small>verificando</small></div>
+        <div class="thought-step" data-step="3"><span class="thought-dot"></span><b>PLC</b><small>enlazando</small></div>
+        <div class="thought-step" data-step="4"><span class="thought-dot"></span><b>Hipot</b><small>listo</small></div>
+      </div>
+      <div class="thought-summary" id="thoughtSummary"><b>✓ Sistema listo</b><span>5 servicios · <span id="bootElapsed">0.0 s</span></span></div>
+      <div class="boot-foot"><span>Monitoreo de inicio</span><span id="bootTime">--:--</span></div>
+      <div class="boot-actions"><button class="btn primary" onclick="closeBoot()">Cerrar demo</button></div>
+    </div>
+  </div>
+
+  <section class="estop-layer" id="estopLayer" role="alertdialog" aria-modal="true" aria-labelledby="estopTitle">
+    <div class="estop-physical">Paro físico <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20 20 4" /><path d="M10 4h10v10" /></svg></div>
+    <div class="estop-card simple" id="estopCard">
+      <div class="estop-core-wrap">
+        <svg class="estop-circular" viewBox="0 0 200 200" aria-hidden="true">
+          <defs><path id="estopCirclePath" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0" /></defs>
+          <text><textPath href="#estopCirclePath" startOffset="0">PARO DE EMERGENCIA • LIBERA EL BOTÓN FÍSICO •</textPath></text>
+        </svg>
+        <div class="estop-core">STOP</div>
+      </div>
+      <h1 id="estopTitle">PARO DE EMERGENCIA</h1>
+      <p class="estop-sub">Libera el botón físico para continuar.</p>
+      <div class="estop-meta-simple">
+        <span>Origen <b>botón físico</b></span>
+        <span>Hora <b id="estopTime">--:--:--</b></span>
+        <span>PLC <b>DB100.0</b></span>
+      </div>
+      <div class="estop-actions-simple">
+        <button class="btn primary" id="estopAck" style="background:#be123c;border-color:#be123c;color:#fff" onclick="ackEstop()">Reconocer y cerrar</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="log-popup" id="logPopup" onclick="if (event.target === this) closeLogPopup()">
+    <div class="log-popup-card">
+      <div class="log-popup-head">
+        <b>Registro de eventos</b>
+        <span id="logPopupCount">0 eventos</span>
+        <button class="win-close" onclick="closeLogPopup()" aria-label="Cerrar">×</button>
+      </div>
+      <div class="log-popup-body" id="logPopupBody"></div>
+    </div>
+  </div>
+
+  <script>
+    let z = 50;
+    function openWin(name) {
+      const win = document.getElementById('win-' + name);
+      if (!win) return;
+      win.style.zIndex = ++z;
+      win.classList.add('open');
+    }
+    function closeWin(name) {
+      document.getElementById('win-' + name)?.classList.remove('open');
+    }
+    let bootClockTimer = null;
+    let bootStepTimer = null;
+    function openBoot() {
+      const layer = document.getElementById('bootLayer');
+      const card = document.getElementById('bootCard');
+      const steps = [...card.querySelectorAll('.thought-step')];
+      layer.classList.add('open');
+      card.classList.remove('done');
+      document.querySelector('.thought-live').textContent = 'Iniciando estación';
+      steps.forEach(step => step.classList.remove('active', 'done'));
+      document.getElementById('bootTime').textContent = timeNow().slice(0, 5);
+      document.getElementById('bootElapsed').textContent = '0.0 s';
+      const clock = document.getElementById('bootClock');
+      clock.textContent = '00:00.0';
+      if (bootClockTimer) clearInterval(bootClockTimer);
+      if (bootStepTimer) clearTimeout(bootStepTimer);
+      const start = performance.now();
+      bootClockTimer = setInterval(() => {
+        const seconds = (performance.now() - start) / 1000;
+        clock.textContent = '00:' + String(Math.floor(seconds)).padStart(2, '0') + '.' + Math.floor((seconds % 1) * 10);
+      }, 80);
+      let index = 0;
+      const advance = () => {
+        if (index > 0) {
+          steps[index - 1].classList.remove('active');
+          steps[index - 1].classList.add('done');
+        }
+        if (index < steps.length) {
+          steps[index].classList.add('active');
+          index += 1;
+          bootStepTimer = setTimeout(advance, 380);
+          return;
+        }
+        steps[steps.length - 1].classList.add('done');
+        clearInterval(bootClockTimer);
+        bootClockTimer = null;
+        const elapsed = ((performance.now() - start) / 1000).toFixed(1);
+        clock.textContent = '00:' + elapsed.padStart(4, '0');
+        document.getElementById('bootElapsed').textContent = elapsed + ' s';
+        document.querySelector('.thought-live').textContent = 'Estación lista';
+        card.classList.add('done');
+      };
+      advance();
+    }
+    function closeBoot() {
+      document.getElementById('bootLayer').classList.remove('open');
+      if (bootClockTimer) clearInterval(bootClockTimer);
+      if (bootStepTimer) clearTimeout(bootStepTimer);
+      bootClockTimer = null;
+      bootStepTimer = null;
+    }
+
+    // Notificaciones: banner superior + registro unico.
+    const messageLog = [];
+    let currentAdminPage = 'recipes';
+    let noticeTimer = null;
+
+    function timeNow() {
+      return new Date().toLocaleTimeString('es-MX', { hour12: false });
+    }
+    function dateNow() {
+      return new Date().toLocaleDateString('es-MX');
+    }
+    function hideNotice() {
+      document.getElementById('noticeRibbon')?.classList.remove('show');
+      document.body.classList.remove('notice-open');
+    }
+    function showMessage(severity, title, detail, source, persistent = false) {
+      const time = timeNow();
+      const date = dateNow();
+      if (persistent) {
+        for (let i = messageLog.length - 1; i >= 0; i -= 1) {
+          if (messageLog[i].persistent) messageLog.splice(i, 1);
+        }
+      }
+      messageLog.unshift({ date, time, severity, title, detail, source, persistent });
+      if (messageLog.length > 60) messageLog.length = 60;
+      if (currentAdminPage === 'logs') {
+        const admin = document.getElementById('adminContent');
+        if (admin) admin.innerHTML = renderLogsHTML();
+      }
+      const popup = document.getElementById('logPopup');
+      if (popup?.classList.contains('open')) {
+        document.getElementById('logPopupBody').innerHTML = renderLogsHTML();
+        document.getElementById('logPopupCount').textContent = messageLog.length + ' eventos';
+      }
+      updateBellCount();
+      if (document.getElementById('bellPanel')?.classList.contains('open')) renderBellList();
+
+      const ribbon = document.getElementById('noticeRibbon');
+      if (!ribbon) return;
+      ribbon.classList.remove('ok', 'warn', 'error');
+      if (severity === 'ok' || severity === 'warn' || severity === 'error') ribbon.classList.add(severity);
+      document.getElementById('noticeSev').textContent = severity === 'ok' ? 'OK' : severity === 'warn' ? 'ALERTA' : severity === 'error' ? 'ERROR' : 'INFO';
+      document.getElementById('noticeTitle').textContent = title;
+      document.getElementById('noticeDetail').textContent = detail;
+      document.getElementById('noticeDate').textContent = date + ' · ' + time;
+      ribbon.classList.add('show');
+      document.body.classList.add('notice-open');
+      if (noticeTimer) clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(hideNotice, severity === 'error' ? 9000 : 6000);
+    }
+    function renderLogsHTML() {
+      const rows = messageLog.map(entry => {
+        const color = entry.severity === 'ok' ? '#15803d' : entry.severity === 'warn' ? '#b45309' : entry.severity === 'error' ? '#be123c' : '#2563eb';
+        return `<tr><td>${entry.date}</td><td>${entry.time}</td><td><b style="color:${color}">${entry.severity.toUpperCase()}</b></td><td>${entry.source}</td><td>${entry.title}</td><td>${entry.detail}</td></tr>`;
+      }).join('');
+      return `
+        <h2>Logs</h2><p>Notificaciones y eventos de toda la app en un solo registro.</p>
+        <table class="table"><thead><tr><th>Fecha</th><th>Hora</th><th>Severidad</th><th>Origen</th><th>Mensaje</th><th>Detalle</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="6">Sin eventos.</td></tr>'}</tbody></table>`;
+    }
+    function updateBellCount() {
+      const badge = document.getElementById('bellBadge');
+      if (!badge) return;
+      const total = messageLog.length;
+      badge.classList.toggle('show', total > 0);
+      badge.textContent = total > 9 ? '9+' : String(total);
+    }
+    function bellItems() {
+      const recent = messageLog.slice(0, 6);
+      const pinned = messageLog.filter(entry => entry.persistent && !recent.includes(entry));
+      return [...pinned, ...recent];
+    }
+    function renderBellList() {
+      const list = document.getElementById('bellList');
+      if (!list) return;
+      list.innerHTML = bellItems().map(entry => `
+        <button class="bell-item ${entry.severity}${entry.persistent ? ' persistent' : ''}" type="button" onclick="openLogPopup()">
+          <span></span>
+          <span>
+            <b>${entry.title}${entry.persistent ? '<span class="bell-pin">FIJO</span>' : ''}</b>
+            <small>${entry.date} · ${entry.time} · ${entry.source}</small>
+            <p>${entry.detail}</p>
+          </span>
+        </button>`).join('') || '<div class="bell-empty">Sin notificaciones.</div>';
+    }
+    function closeBell() {
+      document.getElementById('bellPanel')?.classList.remove('open');
+    }
+    function toggleBell(event) {
+      event?.stopPropagation();
+      const panel = document.getElementById('bellPanel');
+      if (panel.classList.contains('open')) {
+        closeBell();
+        return;
+      }
+      renderBellList();
+      panel.classList.add('open');
+    }
+    function openLogPopup() {
+      closeBell();
+      document.getElementById('logPopupBody').innerHTML = renderLogsHTML();
+      document.getElementById('logPopupCount').textContent = messageLog.length + ' eventos';
+      document.getElementById('logPopup').classList.add('open');
+      hideNotice();
+    }
+    function closeLogPopup() {
+      document.getElementById('logPopup').classList.remove('open');
+    }
+
+    function openEstop() {
+      const layer = document.getElementById('estopLayer');
+      const card = document.getElementById('estopCard');
+      const time = document.getElementById('estopTime');
+      const ack = document.getElementById('estopAck');
+      card.classList.remove('acknowledged');
+      document.getElementById('estopTitle').textContent = 'PARO DE EMERGENCIA';
+      document.querySelector('.estop-sub').textContent = 'Libera el botón físico para continuar.';
+      ack.disabled = false;
+      ack.textContent = 'Reconocer y cerrar';
+      if (time) time.textContent = timeNow();
+      layer.classList.add('open');
+      showMessage('error', 'Paro de emergencia', 'Botón físico presionado. Hipot y salidas detenidos.', 'E-STOP', true);
+    }
+    function ackEstop() {
+      showMessage('warn', 'Paro reconocido', 'Paro reconocido por el operador; estación detenida.', 'E-STOP');
+      document.getElementById('estopLayer').classList.remove('open');
+    }
+    function releaseEstopDemo() {
+      document.getElementById('estopLayer').classList.remove('open');
+      showMessage('ok', 'Paro liberado', 'Simulación de liberación. La estación queda en espera.', 'E-STOP');
+    }
+    function viewEstopLog() {
+      openLogPopup();
+    }
+
+    const station = document.querySelector('.station');
+    const stateLabels = { idle: 'SIN PRUEBA', run: 'MIDIENDO', electrical: 'ELÉCTRICA', pass: 'PASS', fail: 'FAIL' };
+    const footLabels = { idle: 'esperando unidad', run: 'prueba en curso', electrical: 'FAN · componente 1/6', pass: 'prueba aprobada', fail: 'prueba rechazada' };
+    let chromeTimer = null;
+    let countdownId = null;
+    function toggleChrome(force) {
+      const show = typeof force === 'boolean' ? force : !station.classList.contains('show-chrome');
+      station.classList.toggle('show-chrome', show);
+      document.body.classList.toggle('chrome-open', show);
+      if (chromeTimer) clearTimeout(chromeTimer);
+      if (show) chromeTimer = setTimeout(() => {
+        station.classList.remove('show-chrome');
+        document.body.classList.remove('chrome-open');
+      }, 5000);
+    }
+    function startCountdown(seconds) {
+      if (countdownId) clearInterval(countdownId);
+      countdownId = null;
+      const countdown = document.getElementById('liveCountdown');
+      const bar = document.getElementById('timeBarFill');
+      if (!seconds || seconds <= 0) {
+        countdown.textContent = '00s';
+        bar.style.width = '0%';
+        return;
+      }
+      let left = seconds;
+      const total = seconds;
+      const paint = () => {
+        countdown.textContent = String(left).padStart(2, '0') + 's';
+        const pct = Math.max(0, left / total * 100);
+        bar.style.width = pct + '%';
+      };
+      paint();
+      countdownId = setInterval(() => {
+        left -= 1;
+        if (left < 0) {
+          clearInterval(countdownId);
+          countdownId = null;
+          return;
+        }
+        paint();
+        if (left === 0) {
+          clearInterval(countdownId);
+          countdownId = null;
+        }
+      }, 1000);
+    }
+    station.addEventListener('click', (e) => {
+      if (e.target.closest('button, a')) return;
+      toggleChrome();
+    });
+    function setDemoState(s, btn) {
+      document.querySelectorAll('.demo-bar [data-state]').forEach(b => b.classList.toggle('active', b === btn));
+      moveDockGoo(btn);
+      const state = document.getElementById('liveState');
+      state.textContent = stateLabels[s];
+      state.className = 'live-state ' + (s === 'run' || s === 'electrical' ? 'run' : s === 'pass' ? 'pass' : s === 'fail' ? 'fail' : '');
+      const val = document.getElementById('liveValue');
+      const isElectrical = s === 'electrical';
+      val.innerHTML = s === 'idle'
+        ? '—<span>V</span>'
+        : isElectrical
+          ? '0.450<span>A</span>'
+          : '1.50<span>kV</span>';
+      val.className = 'live-value ' + (isElectrical ? 'electrical ' : '') + (s === 'pass' ? 'pass' : s === 'fail' ? 'fail' : '');
+      document.getElementById('liveCurrent').textContent = s === 'idle' ? '—' : isElectrical ? '0.450' : '4.216';
+      document.getElementById('liveCurrentUnit').textContent = isElectrical ? 'A' : 'mA';
+      document.getElementById('liveDetail').textContent = isElectrical
+        ? 'FAN · 0.2–1.2 A · DENTRO'
+        : s === 'idle'
+          ? 'esperando unidad'
+          : s === 'pass'
+            ? 'Prueba Hipot aprobada'
+            : s === 'fail'
+              ? 'Prueba Hipot rechazada'
+              : 'Hipot 3865 · prueba en curso';
+      document.getElementById('liveFoot').textContent = footLabels[s];
+      document.getElementById('componentStrip').classList.toggle('hidden', !isElectrical);
+      startCountdown(s === 'idle' || s === 'pass' || s === 'fail' ? 0 : isElectrical ? 7 : 10);
+      showMessage(
+        s === 'pass' ? 'ok' : s === 'fail' ? 'error' : 'info',
+        'Estado de prueba: ' + stateLabels[s],
+        footLabels[s] + ' · ' + (isElectrical ? '0.450 A' : s === 'idle' ? 'sin unidad' : '1.50 kV'),
+        'STATION'
+      );
+    }
+
+    function moveDockGoo(btn) {
+      const goo = document.getElementById('dockGoo');
+      if (!goo || !btn) return;
+      goo.style.left = btn.offsetLeft + 'px';
+      goo.style.width = btn.offsetWidth + 'px';
+    }
+    function syncDockGoo() {
+      moveDockGoo(document.querySelector('.demo-bar .dock-item.active') || document.querySelector('.demo-bar [data-state="run"]'));
+    }
+
+    function runDockAction(btn) {
+      moveDockGoo(btn);
+      if (btn.dataset.state) {
+        setDemoState(btn.dataset.state, btn);
+        return;
+      }
+      const action = btn.dataset.action;
+      if (action === 'estop') {
+        openEstop();
+        return;
+      }
+      if (action === 'logs') {
+        openWin('admin');
+        const logsBtn = document.querySelector('.branch-child[data-admin="logs"]');
+        if (logsBtn) selectAdmin(logsBtn, 'logs');
+        showMessage('info', 'Logs abiertos', 'Eventos recientes en un solo lugar.', 'UI');
+        return;
+      }
+      if (action === 'manual') openWin('manual');
+      else if (action === 'admin') openWin('admin');
+      else if (action === 'boot') openBoot();
+      else openWin('admin');
+      showMessage('info', 'Ventana abierta', btn.getAttribute('aria-label') || action, 'UI');
+    }
+
+    function bindDockHold(btn) {
+      const fill = btn.querySelector('.dock-fill');
+      let raf = null;
+      let start = 0;
+      let completed = false;
+      const cancel = () => {
+        if (raf) cancelAnimationFrame(raf);
+        raf = null;
+        if (!completed) fill.style.height = '0%';
+        btn.classList.remove('holding');
+      };
+      const finish = () => {
+        completed = true;
+        btn.classList.remove('holding');
+        btn.classList.add('done');
+        fill.style.height = '100%';
+        runDockAction(btn);
+        setTimeout(() => {
+          btn.classList.remove('done');
+          fill.style.height = '0%';
+          completed = false;
+        }, 650);
+      };
+      btn.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || completed) return;
+        event.preventDefault();
+        try { btn.setPointerCapture(event.pointerId); } catch {}
+        btn.classList.add('holding');
+        start = performance.now();
+        const tick = () => {
+          const p = Math.min(1, (performance.now() - start) / 900);
+          fill.style.height = (p * 100) + '%';
+          if (p >= 1) { raf = null; finish(); return; }
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+      });
+      btn.addEventListener('pointerup', () => {
+        if (completed) {
+          cancel();
+          return;
+        }
+        // En el demo un clic corto también abre, para que sea fácil de probar.
+        // En la app real se puede exigir la retención completa.
+        cancel();
+        runDockAction(btn);
+      });
+      btn.addEventListener('pointercancel', cancel);
+      btn.addEventListener('pointerleave', cancel);
+    }
+    document.querySelectorAll('.demo-bar .dock-item').forEach(bindDockHold);
+    const initialRun = document.querySelector('.demo-bar [data-state="run"]');
+    if (initialRun) setDemoState('run', initialRun);
+    const manualDevices = {
+      'RL-120': {
+        voltage: '120',
+        components: [
+          ['FAN', 'Q0.5', '0.450', '0.2–1.2', true],
+          ['DOOR', 'Q1.0', '2.100', '1.5–3.0', true],
+          ['FRAME', 'Q0.7', '0.800', '0.5–1.2', true],
+          ['DRAIN', 'Q1.1', '2.020', '1.5–2.8', true],
+          ['DEFROST', 'Q2.0', '0.840', '0.4–1.0', true],
+          ['LIGHT', 'Q0.6', '0.320', '0.1–0.6', true]
+        ]
+      },
+      'RL-220': {
+        voltage: '220',
+        components: [
+          ['FAN', 'Q0.5', '0.510', '0.2–1.2', true],
+          ['DOOR', 'Q1.0', '2.260', '1.5–3.0', true],
+          ['FRAME', 'Q0.7', '0.910', '0.5–1.2', true],
+          ['DRAIN', 'Q1.1', '2.180', '1.5–2.8', true],
+          ['DEFROST', 'Q2.0', '0.960', '0.4–1.0', true],
+          ['LIGHT', 'Q0.6', '0.350', '0.1–0.6', true]
+        ]
+      },
+      'TEST-110': {
+        voltage: '110',
+        components: [
+          ['FAN', 'Q0.5', '0.420', '0.2–1.2', true],
+          ['DOOR', 'Q1.0', '2.050', '1.5–3.0', true],
+          ['FRAME', 'Q0.7', '0.780', '0.5–1.2', true],
+          ['DRAIN', 'Q1.1', '1.980', '1.5–2.8', true],
+          ['DEFROST', 'Q2.0', '0.810', '0.4–1.0', true],
+          ['LIGHT', 'Q0.6', '0.300', '0.1–0.6', true]
+        ]
+      }
+    };
+
+    const recipeSelect = document.getElementById('manualRecipe');
+    const voltageSelect = document.getElementById('manualVoltage');
+    const deviceGrid = document.getElementById('deviceGrid');
+
+    function bindDeviceHold(card) {
+      const fill = card.querySelector('.device-hold-fill');
+      const action = card.querySelector('.device-action');
+      let raf = null;
+      let start = 0;
+      let completed = false;
+      const cancel = () => {
+        if (raf) cancelAnimationFrame(raf);
+        raf = null;
+        if (!completed) fill.style.height = '0%';
+        card.classList.remove('holding');
+      };
+      const finish = () => {
+        completed = true;
+        card.classList.add('tested');
+        card.classList.remove('holding');
+        fill.style.height = '100%';
+        action.textContent = 'PASS';
+        showMessage('ok', 'Dispositivo ' + card.dataset.name, 'Prueba manual completada · dentro de rango.', 'PLC');
+      };
+      card.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || completed) return;
+        event.preventDefault();
+        try { card.setPointerCapture(event.pointerId); } catch {}
+        card.classList.add('holding');
+        start = performance.now();
+        const tick = () => {
+          const p = Math.min(1, (performance.now() - start) / 1500);
+          fill.style.height = (p * 100) + '%';
+          if (p >= 1) { raf = null; finish(); return; }
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+      });
+      card.addEventListener('pointerup', cancel);
+      card.addEventListener('pointercancel', cancel);
+      card.addEventListener('pointerleave', cancel);
+      card.addEventListener('keydown', (event) => {
+        if ((event.key === ' ' || event.key === 'Enter') && !completed) {
+          event.preventDefault();
+          card.classList.add('holding');
+          start = performance.now();
+          const tick = () => {
+            const p = Math.min(1, (performance.now() - start) / 1500);
+            fill.style.height = (p * 100) + '%';
+            if (p >= 1) { raf = null; finish(); return; }
+            raf = requestAnimationFrame(tick);
+          };
+          raf = requestAnimationFrame(tick);
+        }
+      });
+      card.addEventListener('keyup', (event) => {
+        if (event.key === ' ' || event.key === 'Enter') cancel();
+      });
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', 'Mantener presionado para probar ' + card.dataset.name);
+    }
+
+    function bindHipotHold() {
+      const panel = document.getElementById('manualHipotPanel');
+      if (!panel) return;
+      const fill = panel.querySelector('.hipot-hold-fill');
+      const badge = document.getElementById('manualBadge');
+      let raf = null;
+      let start = 0;
+      let completed = false;
+      const cancel = () => {
+        if (raf) cancelAnimationFrame(raf);
+        raf = null;
+        if (!completed) fill.style.height = '0%';
+        panel.classList.remove('holding');
+      };
+      const finish = () => {
+        completed = true;
+        panel.classList.remove('holding');
+        panel.classList.add('tested');
+        fill.style.height = '100%';
+        badge.textContent = 'PASS';
+        badge.classList.remove('ready');
+        showMessage('ok', 'Hipot completado', 'Prueba manual aprobada · 1.50 kV · 4.216 mA.', 'HIPOT');
+      };
+      panel.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || completed) return;
+        event.preventDefault();
+        try { panel.setPointerCapture(event.pointerId); } catch {}
+        panel.classList.add('holding');
+        start = performance.now();
+        const tick = () => {
+          const p = Math.min(1, (performance.now() - start) / 2000);
+          fill.style.height = (p * 100) + '%';
+          if (p >= 1) { raf = null; finish(); return; }
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+      });
+      panel.addEventListener('pointerup', cancel);
+      panel.addEventListener('pointercancel', cancel);
+      panel.addEventListener('pointerleave', cancel);
+      panel.addEventListener('keydown', (event) => {
+        if ((event.key === ' ' || event.key === 'Enter') && !completed) {
+          event.preventDefault();
+          panel.classList.add('holding');
+          start = performance.now();
+          const tick = () => {
+            const p = Math.min(1, (performance.now() - start) / 2000);
+            fill.style.height = (p * 100) + '%';
+            if (p >= 1) { raf = null; finish(); return; }
+            raf = requestAnimationFrame(tick);
+          };
+          raf = requestAnimationFrame(tick);
+        }
+      });
+      panel.addEventListener('keyup', (event) => {
+        if (event.key === ' ' || event.key === 'Enter') cancel();
+      });
+    }
+
+    function renderManual() {
+      const recipe = manualDevices[recipeSelect.value] || manualDevices['RL-120'];
+      voltageSelect.value = recipe.voltage;
+      document.getElementById('manualCount').textContent = recipe.components.length + ' dispositivos';
+      document.getElementById('manualMeta').innerHTML = `<b>${recipeSelect.value}</b> · ${recipe.voltage} V · 20 s por dispositivo`;
+      document.getElementById('manualNote').innerHTML = `${recipeSelect.value} · ${recipe.voltage} V · 10 s<br />Mantén presionada una tarjeta para probar.`;
+      deviceGrid.innerHTML = recipe.components.map(([name, q, value, range, pass]) => `
+        <div class="device" data-name="${name}">
+          <span class="device-hold-fill"></span>
+          <div class="device-head"><b>${name}</b><small>${q}</small></div>
+          <div class="device-read"><b>${value}</b><span>A</span></div>
+          <div class="device-range">${range} A <em class="${pass ? '' : 'bad'}">${pass ? 'DENTRO' : 'FUERA'}</em></div>
+          <div class="device-action">Mantén presionado · 20 s</div>
+        </div>
+      `).join('');
+      [...deviceGrid.querySelectorAll('.device')].forEach(bindDeviceHold);
+    }
+
+    function testPrinterDemo() {
+      const msg = document.getElementById('manualMsg');
+      msg.className = 'manual-msg ok';
+      msg.textContent = 'Prueba enviada a Zebra ZT231 (demo).';
+      showMessage('info', 'Prueba de impresión', 'Enviada a Zebra ZT231 · plantilla actual.', 'IMPRESIÓN');
+    }
+    function printLabelDemo() {
+      const msg = document.getElementById('manualMsg');
+      msg.className = 'manual-msg ok';
+      msg.textContent = 'Etiqueta enviada con la plantilla actual (demo).';
+      showMessage('info', 'Etiqueta enviada', 'Plantilla actual · 100 × 60 mm.', 'IMPRESIÓN');
+    }
+    recipeSelect.addEventListener('change', () => {
+      renderManual();
+      showMessage('info', 'Receta seleccionada', recipeSelect.value + ' · ' + voltageSelect.value + ' V', 'RECETAS');
+    });
+    renderManual();
+    bindHipotHold();
+    showMessage('ok', 'Sistema listo', 'SQL local, PLC en línea e Hipot disponible.', 'SISTEMA');
+    showMessage('info', 'Receta activa', 'RL-120 · Hipot 1500 V · 10 s', 'RECETAS');
+
+    const adminContent = document.getElementById('adminContent');
+    const recipesHTML = adminContent.innerHTML;
+    const adminPages = {
+      labels: `
+        <h2>Etiquetas</h2><p>Impresora, plantilla default y prueba de impresión.</p>
+        <div class="mini-grid">
+          <div class="mini-card"><h4>Zebra ZT231 · Ethernet</h4><p>IP 192.168.1.15 · puerto 9100</p><div class="mini-value">9100 <small>raw</small></div><div style="margin-top:10px"><span class="tag ok">Default listo</span></div></div>
+          <div class="mini-card"><h4>Plantilla actual</h4><p>100 × 60 mm · 2 textos · código</p><div class="mini-value">DEFAULT</div></div>
+        </div>
+        <div class="admin-alert" style="margin-top:12px">Probar impresión usa la plantilla actual, no una copia fija.</div>
+        <div style="display:flex;gap:7px"><button class="admin-tools button">Probar etiqueta actual</button><button style="border:0;border-radius:8px;padding:0 14px;background:#0e1727;color:#fff">Guardar</button></div>`,
+      hipot: `
+        <h2>Hipot 3865</h2><p>Puerto y diagnóstico del instrumento.</p>
+        <div class="mini-grid">
+          <div class="mini-card"><h4>Puerto serie</h4><p>COM3 · 38400 baud · 8N1</p><div class="mini-value">COM3</div></div>
+          <div class="mini-card"><h4>Habilitado</h4><p>Control por serial</p><div class="mini-value">SÍ</div></div>
+        </div>
+        <div class="admin-alert" style="margin-top:12px">Use Probar Hipot para validar comunicación. No cambia la prueba en curso.</div>
+        <div class="mini-grid"><div class="mini-card"><h4>Comandos</h4><div class="led-row"><span class="tag">*IDN?</span><span class="tag">TD?</span><span class="tag">ST?</span><span class="tag">TEST</span><span class="tag">RESET</span></div></div></div>`,
+      plc: `
+        <h2>PLC</h2><p>Estado de enlace y alertas legibles, sin códigos técnicos.</p>
+        <div class="mini-grid">
+          <div class="mini-card"><h4>Enlace PLC</h4><p>192.168.1.10 · rack 0 · slot 1</p><div class="mini-value" style="color:#15803d">EN LÍNEA</div></div>
+          <div class="mini-card"><h4>Paro de emergencia</h4><p>Lectura disponible</p><div class="mini-value" style="color:#15803d">LIBRE</div></div>
+        </div>
+        <div class="admin-alert" style="margin-top:12px">La salida física no responde: revise FC1 y la copia DB100 → QB.</div>`,
+      calibration: `
+        <h2>Calibración</h2><p>Valores capturados por el usuario; sin bloqueo de validación.</p>
+        <div class="mini-grid">
+          <div class="mini-card"><h4>IA1 · 0–1 A</h4><p>Crudo bajo / alto</p><div class="mini-value">0.00 <small>A</small></div></div>
+          <div class="mini-card"><h4>IA2 · 0–10 A</h4><p>Crudo bajo / alto</p><div class="mini-value">0.00 <small>A</small></div></div>
+          <div class="mini-card"><h4>IA3 · 0–20 A</h4><p>Crudo bajo / alto</p><div class="mini-value">0.00 <small>A</small></div></div>
+          <div class="mini-card"><h4>IA4 · 0–220 V</h4><p>Crudo bajo / alto</p><div class="mini-value">0.00 <small>V</small></div></div>
+        </div>`,
+      outputs: `
+        <h2>Salidas</h2><p>Estado en vivo del PLC.</p>
+        <div class="mini-grid">
+          <div class="mini-card"><h4>Q0.0 · KM2 120 V</h4><div class="led-row"><span class="led on"></span><span class="tag ok">ENCENDIDA</span></div></div>
+          <div class="mini-card"><h4>Q0.1 · KM1 220 V</h4><div class="led-row"><span class="led"></span><span class="tag">APAGADA</span></div></div>
+          <div class="mini-card"><h4>Q0.5 · FAN</h4><div class="led-row"><span class="led orange"></span><span class="tag wait">ENERGIZADA</span></div></div>
+          <div class="mini-card"><h4>Q0.6 · LIGHT</h4><div class="led-row"><span class="led"></span><span class="tag">APAGADA</span></div></div>
+        </div>`,
+      mapping: `
+        <h2>Mapeo</h2><p>Cada componente con su salida y canal.</p>
+        <div class="mini-grid">
+          <div class="mini-card"><h4>FAN</h4><p>Q0.5 · IA1 · 0–1 A</p></div>
+          <div class="mini-card"><h4>DOOR</h4><p>Q1.0 · IA2 · 0–10 A</p></div>
+          <div class="mini-card"><h4>FRAME</h4><p>Q0.7 · IA2 · 0–10 A</p></div>
+          <div class="mini-card"><h4>DRAIN</h4><p>Q1.1 · IA2 · 0–10 A</p></div>
+          <div class="mini-card"><h4>DEFROST</h4><p>Q2.0 · IA3 · 0–20 A</p></div>
+          <div class="mini-card"><h4>LIGHT</h4><p>Q0.6 · IA1 · 0–1 A</p></div>
+        </div>`,
+      db: `
+        <h2>Base de datos</h2><p>Pruebas automáticas y manuales.</p>
+        <table class="table"><thead><tr><th>Tipo</th><th>Modelo</th><th>Serie</th><th>Resultado</th></tr></thead><tbody>
+          <tr><td>Automática</td><td>RL-120</td><td>SN-001</td><td><span class="tag ok">GOOD</span></td></tr>
+          <tr><td>Manual</td><td>RL-220</td><td>SN-002</td><td><span class="tag ok">PASS</span></td></tr>
+          <tr><td>Manual</td><td>TEST-110</td><td>SN-003</td><td><span class="tag wait">SIN REGISTRO</span></td></tr>
+        </tbody></table>`,
+      logs: `
+        <h2>Logs</h2><p>Eventos de botones, parámetros y cambios.</p>
+        <table class="table"><thead><tr><th>Hora</th><th>Usuario</th><th>Evento</th><th>Detalle</th></tr></thead><tbody>
+          <tr><td>12:40:03</td><td>ADMIN</td><td>receta.update</td><td>RL-120 · Hipot 1500 V</td></tr>
+          <tr><td>12:40:18</td><td>OPERADOR</td><td>test.start</td><td>SN-001 · BATCH-001</td></tr>
+          <tr><td>12:40:31</td><td>OPERADOR</td><td>manual.hold</td><td>FAN · 20 s</td></tr>
+        </tbody></table>`,
+      users: `
+        <h2>Usuarios</h2><p>Roles y estado.</p>
+        <table class="table"><thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th></tr></thead><tbody>
+          <tr><td><b>ADMIN</b></td><td>Administrador</td><td><span class="tag ok">Activo</span></td></tr>
+          <tr><td><b>OPERADOR</b></td><td>Operador</td><td><span class="tag ok">Activo</span></td></tr>
+        </tbody></table>`,
+      system: `
+        <h2>Sistema</h2><p>Versión, salud y actualización.</p>
+        <div class="mini-grid">
+          <div class="mini-card"><h4>Versión</h4><div class="mini-value">v1.4.8</div></div>
+          <div class="mini-card"><h4>SQL</h4><div class="mini-value" style="color:#15803d">OK</div></div>
+          <div class="mini-card"><h4>Remoto</h4><div class="mini-value">LOCAL</div></div>
+        </div>
+        <div class="admin-alert" style="margin-top:12px">Los cambios de frontend se aplican al recargar la ventana.</div>`,
+      io: `
+        <h2>Diagnóstico IO</h2><p>Estado actual del PLC y DB100.</p>
+        <div class="mini-grid">
+          <div class="mini-card"><h4>Entradas</h4><div class="led-row"><span class="led on"></span><span class="led"></span><span class="led"></span><span class="led"></span><span class="led"></span></div><p style="margin-top:6px">I0.0 · paro libre</p></div>
+          <div class="mini-card"><h4>Salidas</h4><div class="led-row"><span class="led on"></span><span class="led"></span><span class="led orange"></span><span class="led"></span><span class="led"></span></div><p style="margin-top:6px">Q0.5 · FAN encendida</p></div>
+          <div class="mini-card"><h4>Analógicas</h4><div class="mini-value">4 <small>canales</small></div><p style="margin-top:6px">IA1–IA4</p></div>
+        </div>`,
+      manual: `
+        <h2>Manual</h2><p>Configuración del modo manual.</p>
+        <div class="mini-grid">
+          <div class="mini-card"><h4>Duración por defecto</h4><div class="mini-value">20 <small>s</small></div></div>
+          <div class="mini-card"><h4>Retención de botones</h4><div class="mini-value">1.5 <small>s</small></div></div>
+          <div class="mini-card"><h4>Apagado al terminar</h4><div class="mini-value" style="color:#15803d">SÍ</div></div>
+        </div>`
+    };
+
+    function selectAdmin(btn, key) {
+      document.querySelectorAll('[data-admin]').forEach(b => b.classList.toggle('active', b === btn));
+      const group = btn.closest('.branch-group');
+      document.querySelectorAll('.branch-parent').forEach(parent => {
+        parent.classList.toggle('active', parent.closest('.branch-group') === group);
+      });
+      if (group) group.classList.add('open');
+      currentAdminPage = key;
+      adminContent.innerHTML = key === 'logs' ? renderLogsHTML() : key === 'recipes' ? recipesHTML : adminPages[key] || recipesHTML;
+    }
+
+    document.querySelectorAll('.branch-parent').forEach(parent => {
+      parent.addEventListener('click', () => {
+        if (parent.dataset.admin) {
+          selectAdmin(parent, parent.dataset.admin);
+          return;
+        }
+        parent.closest('.branch-group')?.classList.toggle('open');
+      });
+    });
+    document.querySelectorAll('.branch-child').forEach(child => {
+      child.addEventListener('click', () => selectAdmin(child, child.dataset.admin));
+    });
+
+    const dock = document.querySelector('.demo-bar');
+    const dockItems = [...dock.querySelectorAll('button')];
+    function resetDock() {
+      dockItems.forEach(item => { item.style.transform = ''; });
+      syncDockGoo();
+    }
+    dockItems.forEach(item => item.addEventListener('pointerenter', () => moveDockGoo(item)));
+    dock.addEventListener('pointermove', (event) => {
+      const x = event.clientX;
+      dockItems.forEach(item => {
+        const rect = item.getBoundingClientRect();
+        const center = rect.left + rect.width / 2;
+        const distance = Math.abs(x - center);
+        const effect = Math.max(0, 1 - distance / 120);
+        const scale = 1 + effect * 0.22;
+        const lift = effect * 7;
+        item.style.transform = `translateY(${-lift}px) scale(${scale})`;
+        item.style.zIndex = String(10 + Math.round(effect * 10));
+      });
+    });
+    dock.addEventListener('pointerleave', resetDock);
+    dock.addEventListener('pointercancel', resetDock);
+    syncDockGoo();
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#bellButton') && !e.target.closest('#bellPanel')) closeBell();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeWin('manual'); closeWin('admin'); closeBoot(); closeLogPopup(); closeBell();
+      }
+    });
+  </script>
+</body>
+</html>

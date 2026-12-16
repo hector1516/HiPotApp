@@ -1,0 +1,459 @@
+﻿{
+    "generated":  "2026-12-09",
+    "generator":  "agent-3-skills-standards",
+    "skill_roots":  [
+                        "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills",
+                        "C:/Users/ECCSAia/.config/opencode/skills",
+                        "C:/Users/ECCSAia/.agents/skills"
+                    ],
+    "catalog":  "C:/Users/ECCSAia/.config/opencode/SKILLS.md",
+    "catalog_claims":  93,
+    "installed_count":  88,
+    "catalog_missing":  [
+                            "frontend-design",
+                            "anatomy",
+                            "fun-isometric"
+                        ],
+    "skills":  [
+                   {
+                       "name":  "apple-design",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/apple-design"
+                   },
+                   {
+                       "name":  "brainstorming",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/brainstorming"
+                   },
+                   {
+                       "name":  "cavecrew",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/cavecrew"
+                   },
+                   {
+                       "name":  "caveman",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/caveman"
+                   },
+                   {
+                       "name":  "caveman-commit",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/caveman-commit"
+                   },
+                   {
+                       "name":  "caveman-compress",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/caveman-compress"
+                   },
+                   {
+                       "name":  "caveman-help",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/caveman-help"
+                   },
+                   {
+                       "name":  "caveman-review",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/caveman-review"
+                   },
+                   {
+                       "name":  "caveman-stats",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/caveman-stats"
+                   },
+                   {
+                       "name":  "codebase-map",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/codebase-map"
+                   },
+                   {
+                       "name":  "create-command",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/create-command"
+                   },
+                   {
+                       "name":  "crew",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/crew"
+                   },
+                   {
+                       "name":  "diagnosing-superpowers",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/diagnosing-superpowers"
+                   },
+                   {
+                       "name":  "dispatching-parallel-agents",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/dispatching-parallel-agents"
+                   },
+                   {
+                       "name":  "executing-plans",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/executing-plans"
+                   },
+                   {
+                       "name":  "expo",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/expo"
+                   },
+                   {
+                       "name":  "finishing-a-development-branch",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/finishing-a-development-branch"
+                   },
+                   {
+                       "name":  "hyperframes",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/hyperframes"
+                   },
+                   {
+                       "name":  "hyperframes-cli",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/hyperframes-cli"
+                   },
+                   {
+                       "name":  "hyperframes-registry",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/hyperframes-registry"
+                   },
+                   {
+                       "name":  "idea-discovery",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/idea-discovery"
+                   },
+                   {
+                       "name":  "impeccable",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/impeccable"
+                   },
+                   {
+                       "name":  "logo-design",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/logo-design"
+                   },
+                   {
+                       "name":  "media-use",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/media-use"
+                   },
+                   {
+                       "name":  "megacave",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/megacave"
+                   },
+                   {
+                       "name":  "notebooklm",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/notebooklm"
+                   },
+                   {
+                       "name":  "obsidian-architect",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-architect"
+                   },
+                   {
+                       "name":  "obsidian-board",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-board"
+                   },
+                   {
+                       "name":  "obsidian-board-hygiene",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-board-hygiene"
+                   },
+                   {
+                       "name":  "obsidian-brainstorm",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-brainstorm"
+                   },
+                   {
+                       "name":  "obsidian-capture",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-capture"
+                   },
+                   {
+                       "name":  "obsidian-catchup",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-catchup"
+                   },
+                   {
+                       "name":  "obsidian-challenge",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-challenge"
+                   },
+                   {
+                       "name":  "obsidian-checkin",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-checkin"
+                   },
+                   {
+                       "name":  "obsidian-connect",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-connect"
+                   },
+                   {
+                       "name":  "obsidian-core",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-core"
+                   },
+                   {
+                       "name":  "obsidian-daily",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-daily"
+                   },
+                   {
+                       "name":  "obsidian-decide",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-decide"
+                   },
+                   {
+                       "name":  "obsidian-distill",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-distill"
+                   },
+                   {
+                       "name":  "obsidian-emerge",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-emerge"
+                   },
+                   {
+                       "name":  "obsidian-export",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-export"
+                   },
+                   {
+                       "name":  "obsidian-find",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-find"
+                   },
+                   {
+                       "name":  "obsidian-graduate",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-graduate"
+                   },
+                   {
+                       "name":  "obsidian-health",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-health"
+                   },
+                   {
+                       "name":  "obsidian-ingest",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-ingest"
+                   },
+                   {
+                       "name":  "obsidian-init",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-init"
+                   },
+                   {
+                       "name":  "obsidian-learn",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-learn"
+                   },
+                   {
+                       "name":  "obsidian-log",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-log"
+                   },
+                   {
+                       "name":  "obsidian-merge",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-merge"
+                   },
+                   {
+                       "name":  "obsidian-panel",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-panel"
+                   },
+                   {
+                       "name":  "obsidian-person",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-person"
+                   },
+                   {
+                       "name":  "obsidian-project",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-project"
+                   },
+                   {
+                       "name":  "obsidian-projects",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-projects"
+                   },
+                   {
+                       "name":  "obsidian-recap",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-recap"
+                   },
+                   {
+                       "name":  "obsidian-reconcile",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-reconcile"
+                   },
+                   {
+                       "name":  "obsidian-recurring",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-recurring"
+                   },
+                   {
+                       "name":  "obsidian-reindex",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-reindex"
+                   },
+                   {
+                       "name":  "obsidian-retrieval-eval",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-retrieval-eval"
+                   },
+                   {
+                       "name":  "obsidian-review",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-review"
+                   },
+                   {
+                       "name":  "obsidian-save",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-save"
+                   },
+                   {
+                       "name":  "obsidian-synthesize",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-synthesize"
+                   },
+                   {
+                       "name":  "obsidian-task",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-task"
+                   },
+                   {
+                       "name":  "obsidian-visualize",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-visualize"
+                   },
+                   {
+                       "name":  "obsidian-world",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/obsidian-world"
+                   },
+                   {
+                       "name":  "pixelfx",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/pixelfx"
+                   },
+                   {
+                       "name":  "pmaofog",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/pmaofog"
+                   },
+                   {
+                       "name":  "podcast",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/podcast"
+                   },
+                   {
+                       "name":  "react-bits",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/react-bits"
+                   },
+                   {
+                       "name":  "receiving-code-review",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/receiving-code-review"
+                   },
+                   {
+                       "name":  "requesting-code-review",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/requesting-code-review"
+                   },
+                   {
+                       "name":  "research",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/research"
+                   },
+                   {
+                       "name":  "research-deep",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/research-deep"
+                   },
+                   {
+                       "name":  "reverse-any-video",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/reverse-any-video"
+                   },
+                   {
+                       "name":  "style-sampling",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/style-sampling"
+                   },
+                   {
+                       "name":  "subagent-driven-development",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/subagent-driven-development"
+                   },
+                   {
+                       "name":  "systematic-debugging",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/systematic-debugging"
+                   },
+                   {
+                       "name":  "test-driven-development",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/test-driven-development"
+                   },
+                   {
+                       "name":  "ultracave",
+                       "source":  "global-config",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/skills/ultracave"
+                   },
+                   {
+                       "name":  "unslop",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/unslop"
+                   },
+                   {
+                       "name":  "using-git-worktrees",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/using-git-worktrees"
+                   },
+                   {
+                       "name":  "using-superpowers",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/using-superpowers"
+                   },
+                   {
+                       "name":  "vault-deep-synthesis",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/vault-deep-synthesis"
+                   },
+                   {
+                       "name":  "verification-before-completion",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/verification-before-completion"
+                   },
+                   {
+                       "name":  "writing-plans",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/writing-plans"
+                   },
+                   {
+                       "name":  "writing-skills",
+                       "source":  "superpowers",
+                       "path":  "C:/Users/ECCSAia/.config/opencode/node_modules/superpowers/skills/writing-skills"
+                   },
+                   {
+                       "name":  "x-pulse",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/x-pulse"
+                   },
+                   {
+                       "name":  "x-read",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/x-read"
+                   },
+                   {
+                       "name":  "youtube",
+                       "source":  "user-agents",
+                       "path":  "C:/Users/ECCSAia/.agents/skills/youtube"
+                   }
+               ]
+}
