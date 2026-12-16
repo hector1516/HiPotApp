@@ -1,0 +1,11 @@
+{
+  "version": "1.5.0",
+  "notes": "Rediseño completo a estilo demo: STATION full-bleed, dock oculto, fondos animados, E-stop, pantalla Debug, Admin Branched Menu.",
+  "pub_date": "2026-12-16T20:00:00Z",
+  "platforms": {
+    "windows-x86_64": {
+      "url": "https://github.com/hector1516/HiPotApp/releases/download/v1.5.0/HiPotApp_1.5.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUm1ZRUZack4vUDhVdFpDcThZS1VRWE4vWEUwSUo4SjJuR21raFAxNThqeGJocmVkRFE5QlJoOUFQMlcwWlhKVUI1VWoyUVpZVVV0c1pjaEJyZTVIdTQ1blVpQ1RmS1FjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDU1MTg1CWZpbGU6SGlQb3RBcHBfMS41LjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuNS4wCkhUbE5uL0xvYkNnZDQrMHRRNkl5T2Z1OWVBd3R5bFNUYVEwbWk2TUtYN3VPWnFLVGx4c3ArVTdsdHRMNGJwcUNIRGpQeFRqTW9neFBwSEJDMGE3VUNnPT0K"
+    }
+  }
+}
