@@ -3,16 +3,16 @@
 
 :root {
   /* Superficies */
-  --bg: #eef2f7;
+  --bg: #05080d;
   --bg-soft: #f6f8fb;
-  --surface: #ffffff;
+  --surface: #0b121d;
   --surface-2: #f8fafc;
   --rail: #0f172a;
   --rail-2: #162033;
   --rail-3: #1e2a3f;
 
   /* Texto */
-  --text: #0f172a;
+  --text: #edf4ff;
   --text-2: #334155;
   --muted: #526176;
   --muted-2: #7b8a9e;
@@ -20,7 +20,7 @@
   --on-rail-muted: #9fb0c6;
 
   /* Estado */
-  --accent: #b45309;
+  --accent: #f59e0b;
   --accent-2: #d97706;
   --accent-soft: #fff4e5;
   --ok: #15803d;
@@ -57,7 +57,7 @@
 
   /* Tipografía */
   --font: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --t-caption: 12px;
   --t-small: 13px;
   --t-body: 14px;
@@ -88,7 +88,6 @@ button, input, select, textarea { font-family: inherit; }
 .app-shell {
   height: 100vh;
   min-height: 0;
-  padding-bottom: 72px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -109,6 +108,55 @@ button, input, select, textarea { font-family: inherit; }
   position: relative;
   z-index: 20;
 }
+
+/* Topbar estilo demo: oculto por defecto, aparece con .show-chrome */
+.topbar {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  z-index: 20;
+  min-height: 62px;
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid rgba(255,255,255,.12);
+  background: linear-gradient(180deg, rgba(6,10,17,.92), rgba(6,10,17,.62));
+  color: var(--text);
+  opacity: 0;
+  transform: translateY(-100%);
+  pointer-events: none;
+  transition: opacity .25s ease, transform .25s ease;
+}
+.show-chrome .topbar {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.topbar .brand {
+  display: flex; align-items: center; gap: 9px;
+  font-family: var(--font-display);
+  font-weight: 900; letter-spacing: -.04em; font-size: 20px;
+  white-space: nowrap; color: var(--text);
+}
+.topbar .brand img { width: 34px; height: 34px; object-fit: contain; }
+.topbar .chips {
+  position: absolute;
+  left: 50%; transform: translateX(-50%);
+  display: flex; gap: 5px; flex-wrap: wrap; justify-content: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity .25s ease, transform .25s ease;
+  transform: translate(-50%, -4px);
+}
+.show-chrome .topbar .chips {
+  opacity: 1; pointer-events: auto; transform: translate(-50%, 0);
+}
+.topbar .chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  min-height: 23px; padding: 3px 8px; border: 1px solid rgba(255,255,255,.12);
+  border-radius: 999px; color: var(--muted); font-size: 9px; font-weight: 800;
+  letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+}
+.topbar .chip::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.topbar .chip.ok { color: var(--ok); border-color: rgba(34,197,94,.28); }
+.topbar .chip.off { color: var(--muted-2); border-color: rgba(255,255,255,.08); }
 .app-brand {
   display: flex;
   align-items: center;
@@ -1779,6 +1827,88 @@ table.grid td { color: var(--text); }
   font-weight: 900;
 }
 .estop-ack:hover { background: #fee2e2; }
+
+/* ------------------------------------------------------- emergency stop (demo style: estop-layer) */
+
+.estop-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  text-align: center;
+  padding: 24px;
+  overflow: auto;
+  backdrop-filter: grayscale(0.45) blur(2px);
+}
+.estop-physical {
+  position: absolute;
+  top: 18px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; font-weight: 900; letter-spacing: .16em;
+  color: #fecaca; z-index: 1;
+}
+.estop-physical svg { width: 16px; height: 16px; }
+.estop-card.simple {
+  width: min(520px, 92vw);
+  max-height: min(720px, 92vh);
+  overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 24px 16px 32px;
+  position: relative; z-index: 1;
+}
+.estop-core-wrap {
+  width: clamp(220px, 30vw, 340px);
+  height: clamp(220px, 30vw, 340px);
+  position: relative;
+  display: grid; place-items: center;
+  margin-bottom: 6px;
+}
+.estop-circular {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  overflow: visible;
+  animation: estopRingSpin 24s linear infinite;
+  pointer-events: none;
+}
+.estop-circular text {
+  fill: #fecaca;
+  font-family: var(--font-display);
+  font-size: 11px; font-weight: 900; letter-spacing: .22em;
+}
+.estop-core {
+  position: relative; z-index: 2;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 6vw, 60px); font-weight: 900;
+  color: #fff; letter-spacing: .05em;
+}
+.estop-title {
+  font-family: var(--font-display);
+  font-size: clamp(38px, 6.5vw, 82px);
+  font-weight: 900; letter-spacing: .05em; line-height: 1.02;
+  color: #fff; margin: 10px 0 4px;
+  text-shadow: 0 10px 35px rgba(0,0,0,.4);
+}
+.estop-sub {
+  margin-top: 4px; font-size: clamp(18px, 2.2vw, 26px);
+  font-weight: 800; color: #fee2e2;
+}
+.estop-meta-simple {
+  margin-top: 14px; display: flex; gap: 14px; justify-content: center;
+  flex-wrap: wrap; font-size: 13px; color: #cbd5e1;
+}
+.estop-meta-simple b { color: #fff; }
+.estop-actions-simple {
+  margin-top: 22px; display: flex; justify-content: center; width: 100%;
+}
+.estop-actions-simple .btn.primary {
+  min-height: 52px; padding: 12px 28px; font-size: 16px; font-weight: 900;
+}
+@keyframes estopRingSpin { to { transform: rotate(360deg); } }
 
 
 /* --------------------------------------------------------- virtual keyboard */

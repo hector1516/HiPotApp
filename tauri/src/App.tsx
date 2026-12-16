@@ -24,6 +24,8 @@ import { UpdateNotification } from './components/UpdateNotification';
 import { Backdrop } from './components/Backdrop';
 import { DeviceBackdrop } from './components/DeviceBackdrop';
 
+import { EmergencyStopOverlay } from './components/EmergencyStopOverlay';
+
 import { ReprintPopup } from './components/ReprintPopup';
 
 import { LogPopup } from './components/LogPopup';
@@ -166,6 +168,8 @@ export default function App() {
 
   const [clock, setClock] = useState('');
 
+  const [showChrome, setShowChrome] = useState(false);
+
   const devices = useDevices();
 
   const estop = devices.data.estop;
@@ -237,6 +241,28 @@ export default function App() {
     return () => clearInterval(id);
 
   }, [health]);
+
+  // Mostrar topbar/chips al tocar cualquier punto de la pantalla (4 s).
+
+  React.useEffect(() => {
+
+    const onPointerDown = () => {
+
+      setShowChrome(true);
+
+      const id = window.setTimeout(() => setShowChrome(false), 4000);
+
+      timers.current.push(id);
+
+    };
+
+    window.addEventListener('pointerdown', onPointerDown);
+
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+
+  }, []);
+
+
 
 
 
@@ -998,10 +1024,11 @@ export default function App() {
 
     <MotionConfig transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>
 
-    <div className={`app-shell${estop.active ? ' app-estop-locked' : ''}`}>
+    <div className={`app-shell${estop.active ? ' app-estop-locked' : ''}${showChrome ? ' show-chrome' : ''}`}>
 
       <Backdrop phase={phase} />
       {estop.active && <DeviceBackdrop estop />}
+      {estop.active && <EmergencyStopOverlay connected={estop.connected} />}
 
       <UpdateNotification />
 
@@ -1017,9 +1044,9 @@ export default function App() {
 
 
 
-      <header className="app-topbar">
+      <header className="topbar">
 
-        <div className="app-brand">
+        <div className="brand">
 
           <img src="logo.png" alt="HiPot Tester" />
 
@@ -1027,27 +1054,19 @@ export default function App() {
 
         </div>
 
-        <span className="pill dark" style={{ fontSize: 11 }}>PASO {Math.min(step, AUTO_STEPS.length)}/{AUTO_STEPS.length}</span>
+        <div className="chips">
 
-        {recipe && <span className="pill dark" style={{ fontSize: 11 }}>{recipe.model}</span>}
+          <span className={`chip ${health ? 'ok' : 'bad'}`}>PLC {plcStatusLabel}</span>
 
-        {view === 'admin' && adminBatch && adminBatch.toUpperCase() !== 'GODMODE' && (
+          <span className={`chip ${estop.connected ? 'ok' : 'off'}`}>Hipot {estop.connected ? 'listo' : 'sin conexión'}</span>
 
-          <span className="pill dark" style={{ fontSize: 11 }}>Admin: {adminBatch}</span>
+          <span className={`chip ${health ? 'ok' : 'bad'}`}>SQL {health ? 'OK' : 'sin conexión'}</span>
 
-        )}
+        </div>
 
         <span className="spacer" />
 
         <span className="app-clock">{clock}</span>
-
-        <span className="rail-status" style={{ fontSize: 12, color: health ? '#86efac' : '#fca5a5' }}>
-
-          <span className={`dot ${health ? 'ok' : 'bad'}`} />
-
-          {health ? 'Sistema OK' : dbInitializing ? 'Conectando BD…' : 'BD sin conexión'}
-
-        </span>
 
         <span
 
@@ -1063,51 +1082,8 @@ export default function App() {
 
         </span>
 
-        <span className={`pill ${estop.connected ? 'on' : 'off'}`} style={{ fontSize: 11 }} title="Estado de conexión del PLC">
-
-          PLC {plcStatusLabel}
-
-        </span>
-
-        <button className="btn" disabled={cycleActive} onClick={() => setShowHistory(true)}>Historial</button>
-
-        <button className="btn" disabled={cycleActive} onClick={() => setShowReprint(true)}>Reimprimir</button>
-
-        <NotificationBell enabled={health && !cycleActive} onOpen={() => setShowLog(true)} />
-
-        <button className="btn" disabled={cycleActive} onClick={() => setGateTarget('manual')} title="Modo manual (Ctrl+Shift+M)">Manual</button>
-
-
-
       </header>
 
-
-
-      {estop.active && estopCollapsed && (
-
-        <div className="estop-banner">
-
-          <span className="estop-banner-dot" />
-
-          <b>PARO DE EMERGENCIA ACTIVO</b>
-
-          <span className="estop-banner-sub">El botón físico sigue presionado</span>
-
-          <span className="estop-banner-sub mono">
-
-            {estop.address}: {estop.raw == null ? '—' : estop.raw ? '1' : '0'} · {estop.inverted ? 'NC' : 'NO'}
-
-          </span>
-
-          <span className="spacer" />
-
-          <span className={`pill ${estop.connected ? 'on' : 'off'}`}>PLC {plcStatusLabel}</span>
-
-          <button className="btn sm" onClick={() => setEstopCollapsed(false)}>Ampliar alarma</button>
-
-        </div>
-
-      )}
 
 
 

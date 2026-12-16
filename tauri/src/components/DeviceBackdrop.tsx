@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import '../device-backdrop.css';
 
-const IMAGES: Record<string, string> = {
-  idle: '/backdrops/IMG_1590.png',
+/* Un solo <img> con un solo src: solo se descarga el asset activo. */
+const DEVICE_BACKDROPS: Record<string, string> = {
   FAN: '/backdrops/IMG_1601.gif',
   DOOR: '/backdrops/IMG_1602.gif',
   FRAME: '/backdrops/IMG_1603.gif',
@@ -10,10 +10,17 @@ const IMAGES: Record<string, string> = {
   DEFROST: '/backdrops/IMG_1605.gif',
   LIGHT: '/backdrops/IMG_1606.gif',
   Hipot: '/backdrops/IMG_1607.gif',
+};
+
+const STATE_BACKDROPS: Record<string, string> = {
   pass: '/backdrops/IMG_1609.gif',
   fail: '/backdrops/IMG_1608.gif',
-  estop: '/backdrops/IMG_1610.png',
+  estop: '/backdrops/IMG_1610.gif',
+  idle: '/backdrops/IMG_1590.png',
 };
+
+const IDLE_PNG = '/backdrops/IMG_1590.png';
+const ESTOP_PNG = '/backdrops/IMG_1610.png';
 
 export function DeviceBackdrop({
   device,
@@ -24,26 +31,51 @@ export function DeviceBackdrop({
   result?: 'pass' | 'fail' | null;
   estop?: boolean;
 }) {
-  const [shown, setShown] = useState<string>(estop ? 'estop' : device || 'idle');
+  const [reduced, setReduced] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
 
   useEffect(() => {
-    if (estop) {
-      setShown('estop');
-      return;
-    }
-    if (result === 'pass') {
-      setShown('pass');
-      const id = window.setTimeout(() => setShown(device || 'idle'), 4500);
-      return () => window.clearTimeout(id);
-    }
-    if (result === 'fail') {
-      setShown('fail');
-      const id = window.setTimeout(() => setShown(device || 'idle'), 4500);
-      return () => window.clearTimeout(id);
-    }
-    setShown(device || 'idle');
-  }, [device, result, estop]);
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReduced(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
-  const src = IMAGES[shown] ?? IMAGES.idle;
-  return <img className="device-backdrop" src={src} alt="" aria-hidden="true" />;
+  let src: string;
+  let opacity: number;
+
+  if (estop) {
+    src = STATE_BACKDROPS.estop;
+    opacity = 0.85;
+  } else if (result === 'pass') {
+    src = STATE_BACKDROPS.pass;
+    opacity = 0.24;
+  } else if (result === 'fail') {
+    src = STATE_BACKDROPS.fail;
+    opacity = 0.24;
+  } else if (device && device !== 'idle') {
+    src = DEVICE_BACKDROPS[device] ?? STATE_BACKDROPS.idle;
+    opacity = 0.24;
+  } else {
+    src = STATE_BACKDROPS.idle;
+    opacity = 0.18;
+  }
+
+  if (reduced && src.endsWith('.gif')) {
+    src = estop ? ESTOP_PNG : IDLE_PNG;
+    if (!estop) opacity = 0.18;
+  }
+
+  return (
+    <img
+      className="device-backdrop"
+      src={src}
+      alt=""
+      aria-hidden="true"
+      style={{ opacity }}
+    />
+  );
 }

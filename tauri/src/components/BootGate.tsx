@@ -180,12 +180,12 @@ export function BootGate({ onConfigure }: { onConfigure: () => void }) {
     },
   ];
 
-  const progressIndex = steps.reduce(
-    (acc, step, index) => (step.state === 'pending' ? acc : index),
-    0,
-  );
-  const progress = `${(progressIndex / (steps.length - 1)) * 80}%`;
-  const trackStyle = { '--boot-progress': progress } as CSSProperties;
+  const bootDone = steps.filter((_, i) => i < 3 && steps[i].state === 'done').length;
+  const pct = Math.round((bootDone / 3) * 100);
+  const ringStyle = { '--p': `${pct}%` } as CSSProperties;
+
+  const badgeOf = (state: StepState) =>
+    state === 'done' ? 'ok' : state === 'error' ? 'error' : state === 'active' || state === 'warn' ? 'wait' : '';
 
   const sqlDetail = service
     ? `${service.name} · ${serviceText(service.state)}`
@@ -205,64 +205,53 @@ export function BootGate({ onConfigure }: { onConfigure: () => void }) {
     : 'No requerido en instancia local';
 
   return (
-    <div className="boot-gate boot-gate-thought" role="dialog" aria-modal="true" aria-label="Inicio de HiPotApp">
-      <img className="boot-watermark" src="logo.png" alt="" aria-hidden="true" />
-      <div className={`boot-panel thought${dbOk ? ' is-done' : ''}`}>
-        <div className="thought-head">
-          <img className="thought-logo" src="logo.png" alt="" aria-hidden="true" />
-          <h1 className="thought-live" aria-live="polite">
-            {dbOk
-              ? 'Estación lista'
-              : status?.db_error
-                ? 'No se pudo abrir la base local'
-                : 'Iniciando estación'}
-          </h1>
-          <span className="thought-clock mono" aria-label={`Tiempo de arranque ${elapsed}`}>
+    <div className="boot-layer" role="dialog" aria-modal="true" aria-label="Inicio de HiPotApp">
+      <div className="boot-card">
+        <div className="boot-head">
+          <img className="boot-logo" src="logo.png" alt="" aria-hidden="true" />
+          <div>
+            <b>HiPot<em>App</em></b>
+            <small>
+              {dbOk
+                ? 'Servicios verificados'
+                : status?.db_error
+                  ? 'Base local sin abrir'
+                  : 'Comprobando servicios'}
+            </small>
+          </div>
+          <span className="thought-clock" aria-label={`Tiempo de arranque ${elapsed}`}>
             {elapsed}
           </span>
         </div>
 
-        <p className="thought-sub">
-          {dbOk
-            ? 'Servicios verificados'
-            : status?.db_error
-              ? 'Revisa el servicio SQL o configura la conexión'
-              : 'Comprobando servicios'}
-        </p>
-
-        <ol
-          className="thought-track"
-          style={trackStyle}
-          aria-label="Etapas de arranque"
-          aria-hidden={dbOk || undefined}
-        >
-          {steps.map(step => (
-            <li
-              key={step.key}
-              className={`thought-step is-${step.state}`}
-              aria-label={`${step.title}: ${stateText(step.state)}. ${step.detail}`}
-              aria-current={step.state === 'active' ? 'step' : undefined}
-            >
-              <span className="thought-dot" aria-hidden="true" />
-              <b>{step.title}</b>
-              <small>{step.short}</small>
-            </li>
-          ))}
-        </ol>
+        <div className="boot-main">
+          <div className="boot-ring" style={ringStyle} aria-label={`Progreso de arranque ${pct}%`}>
+            <span>{pct}%</span>
+            <small>arranque</small>
+          </div>
+          <div className="services" aria-label="Servicios de arranque">
+            {steps.map(step => {
+              const badge = badgeOf(step.state);
+              return (
+                <div
+                  key={step.key}
+                  className={`service ${badge}`}
+                  aria-label={`${step.title}: ${stateText(step.state)}. ${step.detail}`}
+                >
+                  <b>{step.title}</b>
+                  <span className={badge}>{step.short}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
         {dbOk && (
-          <div className="thought-summary" role="status" aria-live="polite">
+          <div className="boot-done" role="status" aria-live="polite">
             <b>✓ Sistema listo</b>
             <span>{status?.local_database ?? 'HiPotDB'} verificada · {elapsed}</span>
           </div>
         )}
-
-        <div className="thought-services">
-          <span><b>SQL</b>{sqlDetail}</span>
-          <span><b>Instancia</b>{instanceDetail}</span>
-          <span><b>Remoto</b>{remoteDetail}</span>
-          <span><b>Browser</b>{browserDetail}</span>
-        </div>
 
         {(error || status?.db_error) && (
           <div className="boot-error" role="alert">
@@ -270,17 +259,21 @@ export function BootGate({ onConfigure }: { onConfigure: () => void }) {
           </div>
         )}
 
-        <div className="boot-actions">
-          <button type="button" className="btn" onClick={onConfigure}>Configurar SQL</button>
-          <button type="button" className="btn primary" onClick={retry} disabled={retrying}>
-            {retrying ? 'Reintentando…' : 'Reintentar'}
-          </button>
-        </div>
-
         <div className="boot-foot">
           <span>{remoteOk ? 'Servidor remoto conectado' : 'Modo local · la app funciona sin servidor remoto'}</span>
           <span>{status?.remote?.checked_at ? `Remoto ${status.remote.checked_at}` : ''}</span>
         </div>
+
+        {(error || status?.db_error) && (
+          <div className="boot-actions">
+            <button type="button" className="btn" onClick={onConfigure}>
+              Configurar SQL
+            </button>
+            <button type="button" className="btn primary" onClick={retry} disabled={retrying}>
+              {retrying ? 'Reintentando…' : 'Reintentar'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

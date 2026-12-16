@@ -4,111 +4,140 @@ import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { check } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
-import { LabelEditor, LObj, objsToTemplate, templateToObjs } from '../components/LabelEditor';
-import { askConfirm, notify } from '../components/Feedback';
-import { SafetyNote } from '../components/SafetyNote';
-import { AppVariableMap } from '../components/AppVariableMap';
-
-const TABS = ['Usuarios', 'Recetas', 'PLC', 'Calibración', 'Salidas', 'Mapeo', 'Hipot', 'BD', 'Etiquetas', 'Logs', 'IO', 'Manual', 'Sistema'] as const;
-type Tab = (typeof TABS)[number];
-
-const NAV_GROUPS: { label: string; tabs: Tab[] }[] = [
-  { label: 'Operación', tabs: ['Recetas', 'Etiquetas'] },
-  { label: 'Hardware', tabs: ['PLC', 'Calibración', 'Salidas', 'Mapeo', 'IO', 'Hipot', 'Manual'] },
-  { label: 'Datos', tabs: ['BD'] },
-  { label: 'Sistema', tabs: ['Usuarios', 'Logs', 'Sistema'] },
-];
-
-export function AdminPanel({ onBack, adminBatch }: { onBack: () => void; adminBatch?: string }) {
-  const [tab, setTab] = useState<Tab>('Recetas');
-  return (
-    <div className="admin-panel" style={{ display: 'flex', height: '100%', minHeight: 0, minWidth: 0 }}>
-      <aside style={{
-        width: 232, flexShrink: 0, background: 'linear-gradient(180deg, var(--rail) 0%, var(--rail-2) 100%)',
-        borderRight: '1px solid rgba(255,255,255,.08)', padding: 12, display: 'flex', flexDirection: 'column', gap: 4,
-        boxShadow: 'var(--shadow-rail)', position: 'relative', zIndex: 2,
-      }}>
-        <div style={{ padding: '4px 6px 12px 6px' }}>
-          <div className="row" style={{ gap: 8, marginBottom: 6 }}>
-            <img src="logo.png" alt="HiPotApp" style={{ height: 30, objectFit: 'contain' }} />
-            <div className="rail-eyebrow" style={{ margin: 0 }}>Configuración</div>
-          </div>
-          <div style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 800, color: '#fff', marginTop: 2 }}>
-            Panel de control
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--on-rail-muted)', marginTop: 4 }}>
-            {adminBatch && adminBatch.toUpperCase() !== 'GODMODE'
-              ? `Admin: ${adminBatch}`
-              : 'Acceso administrador'}
-          </div>
-        </div>
-
-        <button type="button" className="btn admin-back" onClick={onBack}>
-          <span aria-hidden="true">←</span> Volver
-        </button>
-
-        <div style={{ flex: 1, overflow: 'auto', marginTop: 8 }}>
-          {NAV_GROUPS.map(group => (
-            <div key={group.label} style={{ marginBottom: 10 }}>
-              <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--on-rail-muted)', padding: '8px 8px 4px 8px' }}>
-                {group.label}
-              </div>
-              {group.tabs.map(t => {
-                const active = tab === t;
-                return (
-                  <button
-                    key={t}
-                    onClick={() => setTab(t)}
-                    aria-current={active ? 'page' : undefined}
-                    style={{
-                      width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 8,
-                      padding: '0 10px', marginBottom: 2, borderRadius: 8, cursor: 'pointer',
-                      border: '1px solid transparent',
-                      background: active ? 'rgba(180,83,9,.18)' : 'transparent',
-                      color: active ? '#fff' : 'var(--on-rail-muted)',
-                      fontWeight: active ? 800 : 600, fontSize: 13,
-                      borderLeft: active ? '3px solid var(--accent-2)' : '3px solid transparent',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <span style={{ width: 6, height: 6, borderRadius: 999, background: active ? 'var(--accent-2)' : 'rgba(255,255,255,.2)', flexShrink: 0 }} />
-                    {t}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-
-        <div style={{ borderTop: '1px solid rgba(255,255,255,.1)', paddingTop: 8, fontSize: 12, color: 'var(--on-rail-muted)' }}>
-          Los cambios se guardan en SQL Express.
-        </div>
-      </aside>
-
-      <div className="admin-content" style={{ flex: 1, padding: 20, overflow: 'auto', minWidth: 0, background: 'var(--bg)' }}>
-        <motion.div
-          key={tab}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28 }}
-        >
-          {tab === 'Usuarios' && <UsersTab />}
-          {tab === 'Recetas' && <RecipesTab adminBatch={adminBatch} />}
-          {tab === 'PLC' && <PlcTab />}
-          {tab === 'Calibración' && <CalibrationTab adminBatch={adminBatch} />}
-          {tab === 'Salidas' && <OutputMapTab adminBatch={adminBatch} />}
-          {tab === 'Mapeo' && <MappingTab adminBatch={adminBatch} />}
-          {tab === 'Hipot' && <HipotTab />}
-          {tab === 'BD' && <DbTab />}
-          {tab === 'Etiquetas' && <LabelsTab />}
-          {tab === 'Logs' && <LogsTab />}
-          {tab === 'IO' && <PlcIoTab />}
-          {tab === 'Manual' && <ManualTab />}
-          {tab === 'Sistema' && <SystemTab />}
-        </motion.div>
-      </div>
-    </div>
-  );
+import { LabelEditor, LObj, objsToTemplate, templateToObjs } from '../components/LabelEditor';
+import { askConfirm, notify } from '../components/Feedback';
+import { SafetyNote } from '../components/SafetyNote';
+import { AppVariableMap } from '../components/AppVariableMap';
+
+import './admin-branched.css';
+
+type AdminCategory = 'recipes' | 'plc' | 'hipot' | 'labels' | 'db' | 'system';
+
+const BRANCHES: { key: AdminCategory; label: string; children: { key: string; label: string }[] }[] = [
+  { key: 'recipes', label: 'Recetas', children: [] },
+  { key: 'plc', label: 'PLC', children: [
+    { key: 'plc-conn', label: 'Conexión' },
+    { key: 'plc-cal', label: 'Calibración' },
+    { key: 'plc-outputs', label: 'Salidas y mapeo' },
+    { key: 'plc-io', label: 'Diagnóstico IO' },
+    { key: 'plc-manual', label: 'Manual' },
+  ]},
+  { key: 'hipot', label: 'Hipot', children: [
+    { key: 'hipot-conn', label: 'Conexión' },
+    { key: 'hipot-cmd', label: 'Comandos' },
+    { key: 'hipot-diag', label: 'Diagnóstico' },
+  ]},
+  { key: 'labels', label: 'Impresión', children: [
+    { key: 'labels-printer', label: 'Impresora' },
+    { key: 'labels-tpl', label: 'Plantillas y prueba' },
+  ]},
+  { key: 'db', label: 'Base de datos', children: [
+    { key: 'db-local', label: 'Local' },
+    { key: 'db-remote', label: 'Remota' },
+    { key: 'db-sync', label: 'Sincronización' },
+    { key: 'db-backup', label: 'Respaldo' },
+    { key: 'db-test', label: 'Pruebas' },
+  ]},
+  { key: 'system', label: 'Sistema', children: [
+    { key: 'sys-users', label: 'Usuarios' },
+    { key: 'sys-logs', label: 'Logs' },
+    { key: 'sys-update', label: 'Actualización' },
+    { key: 'sys-security', label: 'Seguridad' },
+    { key: 'sys-health', label: 'Salud' },
+  ]},
+];
+
+function childKeyFor(category: AdminCategory): string {
+  switch (category) {
+    case 'recipes': return 'recipes';
+    case 'plc': return 'plc-conn';
+    case 'hipot': return 'hipot-conn';
+    case 'labels': return 'labels-printer';
+    case 'db': return 'db-local';
+    case 'system': return 'sys-users';
+  }
+}
+
+export function AdminPanel({ onBack, adminBatch }: { onBack: () => void; adminBatch?: string }) {
+  const [category, setCategory] = useState<AdminCategory>('recipes');
+  const [sub, setSub] = useState<string>(childKeyFor('recipes'));
+
+  const active = (k: AdminCategory) => category === k;
+  const childActive = (k: string) => sub === k;
+
+  return (
+    <section className="win admin" style={{ display: 'flex' }}>
+      <div className="win-chrome">
+        <span className="win-dots"><i></i><i></i><i></i></span>
+        <span className="win-title">Administración · HiPotApp</span>
+        <button className="win-close" type="button" onClick={onBack} aria-label="Cerrar">×</button>
+      </div>
+      <div className="win-body admin-body">
+        <nav className="admin-nav branched">
+          <div className="nav-title">Configuración</div>
+          {BRANCHES.map(branch => (
+            <div key={branch.key} className={`branch-group${active(branch.key) ? ' open' : ''}`}>
+              <button
+                className={`branch-parent${active(branch.key) ? ' active' : ''}`}
+                data-branch
+                onClick={() => {
+                  setCategory(branch.key);
+                  setSub(childKeyFor(branch.key));
+                }}
+              >
+                {branch.label}
+              </button>
+              {branch.children.length > 0 && (
+                <div className="branch-children">
+                  {branch.children.map(child => (
+                    <button
+                      key={child.key}
+                      className={`branch-child${childActive(child.key) ? ' active' : ''}`}
+                      data-admin={child.key}
+                      onClick={() => setSub(child.key)}
+                    >
+                      {child.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </nav>
+        <main className="admin-content" id="adminContent">
+          {category === 'recipes' && (
+            <>
+              <h2>Recetas</h2>
+              <p>Modelos, componentes, rangos y parámetros Hipot.</p>
+              <div className="admin-tools"><input placeholder="Buscar modelo" /><button>+ Nueva receta</button></div>
+              <div className="admin-alert">Los cambios se aplican al siguiente ciclo, no durante una prueba.</div>
+              <table className="table">
+                <thead><tr><th>Modelo</th><th>Nombre</th><th>Hipot</th><th>Estado</th><th></th></tr></thead>
+                <tbody>
+                  <tr><td><b>RL-120</b></td><td>Consumos RL 120 VAC</td><td>1500 V · 5 mA · 10 s</td><td><span className="tag ok">Activa</span></td><td>Editar</td></tr>
+                  <tr><td><b>RL-220</b></td><td>Consumos RL 220 VAC</td><td>1500 V · 5 mA · 10 s</td><td><span className="tag ok">Activa</span></td><td>Editar</td></tr>
+                  <tr><td><b>TEST-110</b></td><td>Prueba 110 V sin Hipot</td><td><span className="tag wait">Hipot omitido</span></td><td><span className="tag ok">Activa</span></td><td>Editar</td></tr>
+                </tbody>
+              </table>
+            </>
+          )}
+          {category === 'plc' && <PlcTab />}
+          {sub === 'plc-cal' && <CalibrationTab adminBatch={adminBatch} />}
+          {sub === 'plc-outputs' && <OutputMapTab adminBatch={adminBatch} />}
+          {sub === 'plc-io' && <PlcIoTab />}
+          {sub === 'plc-manual' && <ManualTab />}
+          {category === 'hipot' && <HipotTab />}
+          {category === 'labels' && <LabelsTab />}
+          {category === 'db' && <DbTab />}
+          {category === 'system' && sub === 'sys-users' && <UsersTab />}
+          {category === 'system' && sub === 'sys-logs' && <LogsTab />}
+          {category === 'system' && sub === 'sys-update' && <SystemTab />}
+          {category === 'system' && sub === 'sys-security' && <SystemTab />}
+          {category === 'system' && sub === 'sys-health' && <SystemTab />}
+        </main>
+      </div>
+    </section>
+  );
 }
 
 function UsersTab(){

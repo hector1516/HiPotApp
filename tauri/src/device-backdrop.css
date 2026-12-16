@@ -11,10 +11,20 @@
   transition: opacity 0.35s ease;
 }
 
-/* E-stop: full-screen IMG_1610.png background */
+/* E-stop: velo oscuro full-screen, desaturado */
 .device-backdrop[src*="IMG_1610"] {
   opacity: 0.85;
-  filter: none;
+  filter: grayscale(0.5) contrast(1.12);
+}
+
+/* Reduced motion: el componente ya sirve PNG estático; solo se anula
+   cualquier animación por si acaso. */
+@media (prefers-reduced-motion: reduce) {
+  .device-backdrop { animation: none; }
+}
+
+@media (max-width: 900px) {
+  .device-backdrop { opacity: 0.16; }
 }
 
 /* E-stop locked state: gray out text, disable electrical controls */
@@ -55,10 +65,4 @@
   pointer-events: none;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-}
-@media (prefers-reduced-motion: reduce) {
-  .device-backdrop { display: none; }
-}
-@media (max-width: 900px) {
-  .device-backdrop { opacity: 0.16; }
 }
