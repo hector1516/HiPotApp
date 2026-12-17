@@ -20,7 +20,10 @@
         "minHeight": 600,
         "center": true,
         "maximized": true,
-        "visible": false
+        "visible": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "theme": "Dark"
       },
       {
         "label": "splash",
