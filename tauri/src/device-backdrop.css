@@ -27,42 +27,22 @@
   .device-backdrop { opacity: 0.16; }
 }
 
-/* E-stop locked state: gray out text, disable electrical controls */
-.app-estop-locked .station-page,
-.app-estop-locked .manual-panel {
+/* E-stop locked state: el contenido de la estacion se dibuja ya en estado de
+   paro (fondo + texto). Aqui solo se bloquean las acciones electricas. */
+.app-estop-locked .manual-win .win-body {
   filter: grayscale(0.7) opacity(0.75);
 }
 
-.app-estop-locked .station-page .station-live-value,
-.app-estop-locked .station-page .station-live-current,
-.app-estop-locked .station-page .station-live-detail {
-  color: #6b7280;
-}
-
-.app-estop-locked .manual-panel .manual-device-card {
+.app-estop-locked .manual-win .device {
   opacity: 0.5;
   pointer-events: none;
 }
 
-.app-estop-locked .manual-panel .manual-hipot-actions button,
-.app-estop-locked .manual-panel .manual-device-card button {
+.app-estop-locked .manual-win .manual-hipot {
   opacity: 0.4;
+  pointer-events: none;
   cursor: not-allowed;
 }
 
-/* E-stop locked: short text overlay */
-.app-estop-locked .station-main::before {
-  content: "PARO DE EMERGENCIA · ESTACIÓN BLOQUEADA";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font-size: clamp(20px, 3vw, 32px);
-  font-weight: 900;
-  color: #9ca3af;
-  z-index: 10;
-  text-align: center;
-  pointer-events: none;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
+/* E-stop: sin overlay de texto sobre el contenido. El estado de paro lo
+   dibuja cada pantalla (fondo + texto), no una capa superpuesta. */

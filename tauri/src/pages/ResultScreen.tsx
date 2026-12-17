@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import './station-redesign.css';
 import { DeviceBackdrop } from '../components/DeviceBackdrop';
+import { useDevices } from '../hooks/useDevices';
 
 export function ResultScreen({
   status, rows, duration, holdSeconds = 10, printStatus = null, error, warning = '', detail, onNext, onReprint,
@@ -19,6 +20,8 @@ export function ResultScreen({
 }) {
   const good = status === 'GOOD';
   const hipotSkipped = detail?.hipot_skipped === true;
+  const devices = useDevices();
+  const estopActive = !!devices.data.estop?.active;
   const [remaining, setRemaining] = useState(holdSeconds);
   const [held, setHeld] = useState(false);
   const rafRef = useRef<number | null>(null);
@@ -59,7 +62,7 @@ export function ResultScreen({
 
   return (
     <div className="station-page station-result">
-      <DeviceBackdrop result={status === 'GOOD' ? 'pass' : 'fail'} />
+      <DeviceBackdrop result={status === 'GOOD' ? 'pass' : 'fail'} estop={estopActive} />
       <div className="station-aura" aria-hidden="true" />
 
       <header className="station-head">

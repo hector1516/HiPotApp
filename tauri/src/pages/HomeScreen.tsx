@@ -6,7 +6,7 @@ import './station-redesign.css';
 import { DeviceBackdrop } from '../components/DeviceBackdrop';
 
 export function HomeScreen({
-  step, recipe, models, selectedModel, serial, batch, error, hardwareReady = true,
+  step, recipe, models, selectedModel, serial, error, hardwareReady = true,
   onSelectModel, onChangeModel,
   onScanSerial, onScanBatch,
 }: {
@@ -15,7 +15,6 @@ export function HomeScreen({
   models: any[];
   selectedModel: string;
   serial: string;
-  batch: string;
   error: string;
   hardwareReady?: boolean;
   onSelectModel: (model: string) => void;
@@ -55,16 +54,17 @@ export function HomeScreen({
 
   return (
     <div className="station-page station-home">
-      <DeviceBackdrop device="idle" />
+      <DeviceBackdrop device="idle" estop={estopActive} />
       <div className="station-aura" aria-hidden="true" />
 
       <main className="station-main station-home-main">
+        <div className="station-home-center">
         {stage === 'estop' && (
-          <>
+          <div className="station-estop-block">
             <div className="eyebrow">Paro de emergencia</div>
             <div className="station-estop-text">PARO DE EMERGENCIA</div>
-            <div className="live-detail">Libera el boton fisico para continuar</div>
-          </>
+            <div className="live-detail">PRESIONADO · Libera el botón físico para continuar</div>
+          </div>
         )}
 
         {stage === 'model' && (
@@ -95,7 +95,7 @@ export function HomeScreen({
         {stage === 'serial' && (
           <>
             <div className="eyebrow">Prueba automatica · Hipot</div>
-            <div className="live-state">ESPERANDO NUMERO DE SERIE</div>
+            <div className="live-state">ESPERANDO NÚMERO DE SERIE</div>
             <div className="live-detail">Escanea la unidad bajo prueba</div>
             <div className="station-scan">
               <ScanField onScan={onScanSerial} placeholder="Escanea el numero de serie" autoFocus />
@@ -121,12 +121,12 @@ export function HomeScreen({
         )}
 
         {error && <div className="station-alert">{error}</div>}
+        </div>
 
         <div className="station-foot">
           <div className="meta">
             <div><span>Receta</span><b>{recipe?.model ?? '—'}</b></div>
             <div><span>Serie</span><b>{serial || '—'}</b></div>
-            <div><span>Lote</span><b>{batch || '—'}</b></div>
             <div><span>Voltaje</span><b>{voltage.toFixed(2)} kV</b></div>
           </div>
           <div className="foot-right">

@@ -22,7 +22,6 @@ import { DebugScreen } from './pages/DebugScreen';
 import { UpdateNotification } from './components/UpdateNotification';
 
 import { Backdrop } from './components/Backdrop';
-import { DeviceBackdrop } from './components/DeviceBackdrop';
 
 import { ReprintPopup } from './components/ReprintPopup';
 
@@ -1021,7 +1020,6 @@ export default function App() {
     <div className={`app-shell${estop.active ? ' app-estop-locked' : ''}${showChrome ? ' show-chrome' : ''}`}>
 
       <Backdrop phase={phase} />
-      {estop.active && <DeviceBackdrop estop />}
 
       <UpdateNotification />
 
@@ -1160,7 +1158,7 @@ export default function App() {
 
           <HomeScreen step={step} recipe={recipe} models={models} selectedModel={selectedModel}
 
-            serial={serial} batch={batch} error={error} hardwareReady={health}
+            serial={serial} error={error} hardwareReady={health}
 
             onSelectModel={selectModel} onChangeModel={changeModel}
 

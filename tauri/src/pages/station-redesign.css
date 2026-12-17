@@ -261,7 +261,7 @@
 
 /* ------------------------------------------------------------ home panel */
 
-.station-home-main { justify-content: center; }
+.station-home-main { justify-content: flex-start; }
 
 .station-step-count {
   color: var(--st-orange-2);
@@ -854,9 +854,21 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   padding: 24px 30px 20px;
   overflow: auto;
+}
+
+/* Bloque central: crece y centra su contenido; el pie queda al fondo real. */
+.station-home-center {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
 }
 
 .eyebrow {
@@ -1000,8 +1012,33 @@
   text-transform: uppercase;
   letter-spacing: .06em;
   font-weight: 800;
+  background: rgba(8, 14, 24, .58);
+  border-color: rgba(255, 255, 255, .16);
+  color: var(--st-text);
 }
-.scan-field .scan-kb { width: 44px; height: 44px; min-height: 44px; flex-shrink: 0; }
+.scan-field input:focus {
+  border-color: rgba(245, 158, 11, .55);
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, .12);
+}
+.scan-field input::placeholder {
+  color: var(--st-muted-2);
+  text-transform: none;
+  letter-spacing: .02em;
+  font-weight: 600;
+}
+.scan-field .scan-kb {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  background: rgba(8, 14, 24, .58);
+  border-color: rgba(255, 255, 255, .16);
+  color: var(--st-muted);
+}
+.scan-field .scan-kb:hover {
+  color: var(--st-text);
+  border-color: rgba(255, 255, 255, .3);
+}
 
 .station-scan { margin-top: 18px; display: flex; justify-content: center; }
 
@@ -1042,6 +1079,30 @@
   letter-spacing: .05em;
   text-align: center;
   margin-top: 6px;
+  /* Sombra difusa: legibilidad sobre el fondo fotografico del E-stop,
+     sin superponer ninguna capa de texto. */
+  text-shadow: 0 2px 20px rgba(0, 0, 0, .85), 0 0 3px rgba(0, 0, 0, .7);
+}
+
+/* Panel del estado de paro: un solo bloque, sin texto superpuesto. */
+.station-estop-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 18px 34px;
+  border-radius: 14px;
+  background: rgba(5, 8, 13, .58);
+  border: 1px solid rgba(255, 255, 255, .08);
+  backdrop-filter: blur(3px);
+}
+.station-estop-block .live-detail {
+  margin-top: 4px;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .8);
+}
+.station-estop-block .station-live-detail {
+  margin-top: 6px;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .8);
 }
 
 .station-alert {

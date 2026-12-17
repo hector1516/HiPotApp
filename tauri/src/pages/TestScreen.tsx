@@ -62,7 +62,7 @@ export function TestScreen({ phase, recipe, values, limits, onStop, hardwareRead
 
   return (
     <div className="station-page station-test">
-      <DeviceBackdrop device={activeDevice} />
+      <DeviceBackdrop device={activeDevice} estop={!!devices.data.estop?.active} />
       <div className="station-aura" aria-hidden="true" />
 
       <header className="station-head">
@@ -83,13 +83,13 @@ export function TestScreen({ phase, recipe, values, limits, onStop, hardwareRead
       <div className="station-body station-test-body">
         <main className="station-main station-test-main">
           {devices.data.estop?.active ? (
-            <>
+            <div className="station-estop-block">
               <div className="station-estop-text">PARO DE EMERGENCIA</div>
               <div className="station-live-detail">
                 ESTACIÓN BLOQUEADA · Botón físico presionado. Acciones eléctricas bloqueadas;
                 se puede navegar, pero no iniciar pruebas.
               </div>
-            </>
+            </div>
           ) : (
             <>
               <div className="station-live-state run">{isPlc ? 'ELÉCTRICA' : 'MIDIENDO'}</div>

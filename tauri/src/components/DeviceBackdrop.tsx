@@ -71,7 +71,7 @@ export function DeviceBackdrop({
 
   return (
     <img
-      className="device-backdrop"
+      className={`device-backdrop${estop ? ' is-estop' : ''}`}
       src={src}
       alt=""
       aria-hidden="true"
