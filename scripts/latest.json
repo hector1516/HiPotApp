@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "ZFc1MGNuVnpkR1ZrSUdOdmJXMWxiblE2SUhOcFoyNWhkSFZ5WlNCbWNtOXRJSFJoZFhKcElITmxZM0psZENCclpYa0tVbFZSVW0xWlJVWmFjazR2VUROWGJWWkVUSFZYU1U0eFZuSnBhSE53Um0weVNXSTViR1V5ZFVnd1YzVlBMMXBxVWt0dFFUTTVXRGMzTjFCU1dYTklLMUZ1Wm5GME1WTXlXVFZOYXpkR0syWXlNVk4xT0hSME1rUXZXV012ZWtWVVdtZHpQUXAwY25WemRHVmtJR052YlcxbGJuUTZJSFJwYldWemRHRnRjRG94TnprM05USXpNakF5Q1dacGJHVTZTR2xRYjNSQmNIQmZNUzQxTGpKZmVEWTBMWE5sZEhWd0xtVjRaUWwyWlhKemFXOXVPakV1TlM0eUNtZGhSek56Y0hCaWNWWlJVMGRUVkdaMU1HeHZjM0ZFU25OWVJrdzFObFZJUm5aNFlsbE1XRUZ4VGtwTE9GRXpMMDFDVmxoVFEwSXJiMUpOUlZSc1ltbFdja3RDVkZaeE5IWTVPR2xZTTFOVVJIbG5NVUpSUFQwSw==",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUm1ZRUZack4vUDNXbVZETHVXSU4xVnJpaHNwRm0ySWI5bGUydUgwV3VPL1pqUkttQTM5WDc3N1BSWXNIK1FuZnF0MVMyWTVNazdGK2YyMVN1OHR0MkQvWWMvekVUWmdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTIzMjAyCWZpbGU6SGlQb3RBcHBfMS41LjJfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuNS4yCmdhRzNzcHBicVZRU0dTVGZ1MGxvc3FESnNYRkw1NlVIRnZ4YllMWEFxTkpLOFEzL01CVlhTQ0Irb1JNRVRsYmlWcktCVFZxNHY5OGlYM1NURHlnMUJRPT0K",
       "url": "https://github.com/hector1516/HiPotApp/releases/download/v1.5.2/HiPotApp_1.5.2_x64-setup.exe"
     }
   },
   "version": "1.5.2",
   "pub_date": "2026-12-17T16:11:19.445194Z",
-  "notes": "Pantalla principal automática (espera serie, muestra la serie, pide batch y arranca la prueba), dock flotante auto-oculto, E-stop como estado de fondo + texto gris (sin modal ni texto superpuesto), metadatos Receta/Serie/Voltaje al pie real, ventana Manual a pantalla completa. Correcciones: cambiar de receta o volver a Inicio limpia serie y batch; el pie no inventa voltaje."
+  "notes": "Pantalla principal autom\u00e1tica (espera serie, muestra la serie, pide batch y arranca la prueba), dock flotante auto-oculto, E-stop como estado de fondo + texto gris (sin modal ni texto superpuesto), metadatos Receta/Serie/Voltaje al pie real, ventana Manual a pantalla completa. Correcciones: cambiar de receta o volver a Inicio limpia serie y batch; el pie no inventa voltaje."
 }
