@@ -24,8 +24,6 @@ import { UpdateNotification } from './components/UpdateNotification';
 import { Backdrop } from './components/Backdrop';
 import { DeviceBackdrop } from './components/DeviceBackdrop';
 
-import { EmergencyStopOverlay } from './components/EmergencyStopOverlay';
-
 import { ReprintPopup } from './components/ReprintPopup';
 
 import { LogPopup } from './components/LogPopup';
@@ -160,8 +158,6 @@ export default function App() {
 
   const [adminBatch, setAdminBatch] = useState<string>('');
 
-  const [estopCollapsed, setEstopCollapsed] = useState(false);
-
   const [aborting, setAborting] = useState(false);
 
   const [clock, setClock] = useState('');
@@ -195,14 +191,6 @@ export default function App() {
     }
 
     if (!estop.active) estopWasActive.current = false;
-
-  }, [estop.active]);
-
-
-
-  React.useEffect(() => {
-
-    if (!estop.active) setEstopCollapsed(false);
 
   }, [estop.active]);
 
@@ -1034,7 +1022,6 @@ export default function App() {
 
       <Backdrop phase={phase} />
       {estop.active && <DeviceBackdrop estop />}
-      {estop.active && <EmergencyStopOverlay connected={estop.connected} />}
 
       <UpdateNotification />
 

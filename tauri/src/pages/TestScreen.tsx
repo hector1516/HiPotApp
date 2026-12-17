@@ -84,15 +84,10 @@ export function TestScreen({ phase, recipe, values, limits, onStop, hardwareRead
         <main className="station-main station-test-main">
           {devices.data.estop?.active ? (
             <>
-              <div className="station-live-state run">PARO DE EMERGENCIA</div>
-              <div className="station-live-value estop-locked-value">
-                ESTACIÓN BLOQUEADA
-              </div>
-              <div className="station-live-current">
-                <b>Botón físico presionado</b>
-              </div>
+              <div className="station-estop-text">PARO DE EMERGENCIA</div>
               <div className="station-live-detail">
-                Acciones eléctricas bloqueadas. Se puede navegar, pero no iniciar pruebas.
+                ESTACIÓN BLOQUEADA · Botón físico presionado. Acciones eléctricas bloqueadas;
+                se puede navegar, pero no iniciar pruebas.
               </div>
             </>
           ) : (

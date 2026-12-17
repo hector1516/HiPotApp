@@ -1036,8 +1036,7 @@
 .station-ghost-btn:hover { color: var(--st-text); }
 
 .station-estop-text {
-  color: var(--st-red);
-  opacity: .72;
+  color: #aab4c4;
   font-size: clamp(28px, 4vw, 52px);
   font-weight: 900;
   letter-spacing: .05em;
