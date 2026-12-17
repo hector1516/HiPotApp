@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "test": "node --test tests/scanField.test.ts tests/homeStage.test.ts tests/homeMeta.test.ts",
     "preview": "vite preview",
     "tauri": "tauri"
   },

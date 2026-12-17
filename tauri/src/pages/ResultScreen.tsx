@@ -83,6 +83,15 @@ export function ResultScreen({
 
       <div className="station-body station-result-body">
         <main className="station-main station-result-main">
+          {estopActive && (
+            <div className="station-estop-block compact">
+              <div className="station-estop-text">PARO DE EMERGENCIA</div>
+              <div className="station-live-detail">
+                ESTACIÓN BLOQUEADA · No se pueden iniciar pruebas ni energizar salidas.
+              </div>
+            </div>
+          )}
+
           <motion.div
             className={`station-result-hero ${good ? 'pass' : 'fail'}`}
             initial={{ opacity: 0, scale: 0.97 }}

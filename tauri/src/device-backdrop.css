@@ -11,9 +11,9 @@
   transition: opacity 0.35s ease;
 }
 
-/* E-stop: velo oscuro full-screen, desaturado */
-.device-backdrop[src*="IMG_1610"] {
-  opacity: 0.85;
+/* E-stop: velo oscuro full-screen, desaturado.
+   La opacidad la fija el componente segun el estado; aqui solo el filtro. */
+.device-backdrop.is-estop {
   filter: grayscale(0.5) contrast(1.12);
 }
 

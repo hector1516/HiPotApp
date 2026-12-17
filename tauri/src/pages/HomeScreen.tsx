@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { ScanField } from '../components/ScanField';
 import { homeStage } from './homeStage';
+import { footerVoltageKv, footStageLabel } from './homeMeta';
 import { useDevices } from '../hooks/useDevices';
 import './station-redesign.css';
 import { DeviceBackdrop } from '../components/DeviceBackdrop';
 
 export function HomeScreen({
-  step, recipe, models, selectedModel, serial, error, hardwareReady = true,
+  step, recipe, models, selectedModel, serial, error,
   onSelectModel, onChangeModel,
   onScanSerial, onScanBatch,
 }: {
@@ -16,7 +17,6 @@ export function HomeScreen({
   selectedModel: string;
   serial: string;
   error: string;
-  hardwareReady?: boolean;
   onSelectModel: (model: string) => void;
   onChangeModel: () => void;
   onScanSerial: (code: string) => void;
@@ -38,19 +38,7 @@ export function HomeScreen({
     }
   }, [models]);
 
-  const voltage = (() => {
-    if (recipe?.hipot_voltage != null && Number(recipe.hipot_voltage) > 0) {
-      return Number(recipe.hipot_voltage) / 1000;
-    }
-    return 1.5;
-  })();
-
-  const current = (() => {
-    if (recipe?.hipot_current_max != null) {
-      return Number(recipe.hipot_current_max).toFixed(3);
-    }
-    return '4.216';
-  })();
+  const voltageKv = footerVoltageKv(recipe);
 
   return (
     <div className="station-page station-home">
@@ -127,10 +115,10 @@ export function HomeScreen({
           <div className="meta">
             <div><span>Receta</span><b>{recipe?.model ?? '—'}</b></div>
             <div><span>Serie</span><b>{serial || '—'}</b></div>
-            <div><span>Voltaje</span><b>{voltage.toFixed(2)} kV</b></div>
+            <div><span>Voltaje</span><b>{voltageKv != null ? `${voltageKv.toFixed(2)} kV` : '—'}</b></div>
           </div>
           <div className="foot-right">
-            <span>Hipot 3865 · {stage === 'serial' ? 'esperando serie' : stage === 'batch' ? 'esperando lote' : stage === 'estop' ? 'bloqueado' : 'listo'}</span>
+            <span>Hipot 3865 · {footStageLabel(stage)}</span>
           </div>
         </div>
       </main>

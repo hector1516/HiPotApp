@@ -173,6 +173,10 @@ export default function App() {
 
   const timers = useRef<number[]>([]);
 
+  // Un solo timeout vivo por auto-ocultado: cada toque reinicia el mismo.
+  const chromeTimer = useRef<number | null>(null);
+  const dockTimer = useRef<number | null>(null);
+
   const estopWasActive = useRef(false);
 
 
@@ -237,21 +241,25 @@ export default function App() {
 
       setShowChrome(true);
 
-      const id = window.setTimeout(() => setShowChrome(false), 4000);
+      if (chromeTimer.current !== null) window.clearTimeout(chromeTimer.current);
 
-      timers.current.push(id);
+      chromeTimer.current = window.setTimeout(() => setShowChrome(false), 4000);
 
       setDockVisible(true);
 
-      const dockId = window.setTimeout(() => setDockVisible(false), 3500);
+      if (dockTimer.current !== null) window.clearTimeout(dockTimer.current);
 
-      timers.current.push(dockId);
+      dockTimer.current = window.setTimeout(() => setDockVisible(false), 3500);
 
     };
 
     window.addEventListener('pointerdown', onPointerDown);
 
-    return () => window.removeEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      if (chromeTimer.current !== null) window.clearTimeout(chromeTimer.current);
+      if (dockTimer.current !== null) window.clearTimeout(dockTimer.current);
+    };
 
   }, []);
 
@@ -605,7 +613,14 @@ export default function App() {
 
   const changeModel = () => {
 
+    // Cambiar de receta invalida la unidad: la serie y el batch pertenecen a
+    // la receta anterior. Sin esto se podrian etiquetar con la serie vieja.
+
     setRecipe(null);
+
+    setSerial('');
+
+    setBatch('');
 
     setStep(stepNumber('model'));
 
@@ -925,6 +940,13 @@ export default function App() {
 
     setPrintStatus(null);
 
+    // El dock se oculta al volver a Inicio: no queda flotando sobre la
+    // pantalla de trabajo.
+
+    if (dockTimer.current !== null) { window.clearTimeout(dockTimer.current); dockTimer.current = null; }
+
+    setDockVisible(false);
+
     invoke<any>('get_config').then(c => {
 
       const v = parseInt(c?.result_hold_seconds ?? '10', 10);
@@ -1158,7 +1180,7 @@ export default function App() {
 
           <HomeScreen step={step} recipe={recipe} models={models} selectedModel={selectedModel}
 
-            serial={serial} error={error} hardwareReady={health}
+            serial={serial} error={error}
 
             onSelectModel={selectModel} onChangeModel={changeModel}
 
@@ -1231,6 +1253,11 @@ export default function App() {
           if (v === 'admin') { setGateTarget('config'); return; }
 
           if (v === 'manual') { adminBatch ? setView('manual') : setGateTarget('manual'); return; }
+
+          // "Inicio" reinicia la unidad: serie y batch de la prueba anterior
+          // no deben quedar visibles en la pantalla principal.
+
+          if (v === 'home') { reset(); return; }
 
           setView(v);
 

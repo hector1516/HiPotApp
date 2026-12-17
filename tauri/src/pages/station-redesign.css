@@ -1105,6 +1105,21 @@
   text-shadow: 0 1px 10px rgba(0, 0, 0, .8);
 }
 
+/* Variante compacta: aviso de E-stop en pantallas que ya muestran otro dato
+   principal (resultado). */
+.station-estop-block.compact {
+  padding: 10px 18px;
+  margin-bottom: 14px;
+}
+.station-estop-block.compact .station-estop-text {
+  font-size: clamp(16px, 1.7vw, 22px);
+  margin-top: 0;
+}
+.station-estop-block.compact .station-live-detail {
+  margin-top: 4px;
+  font-size: 9px;
+}
+
 .station-alert {
   margin-top: 14px;
   padding: 9px 12px;

@@ -9,7 +9,11 @@
 }
 
 /* ---------- ventana separada ---------- */
-.manual-win .win {
+/* El markup usa <section class="win manual-win">: el mismo elemento tiene
+   ambas clases, asi que el selector correcto es `.manual-win` (no
+   `.manual-win .win`, que nunca coincidia y dejaba la ventana sin
+   posicionamiento de pantalla completa). */
+.manual-win {
   position: fixed; inset: 0; z-index: 60; display: flex;
   flex-direction: column; background: #0b111b; overflow: hidden;
 }
@@ -53,6 +57,19 @@
 }
 .manual-win .manual-count {
   color: var(--muted); font-size: 10px; margin-left: auto; padding-bottom: 10px;
+}
+/* E-stop: estado gris de la pantalla actual, sin modal ni overlay. */
+.manual-win .manual-estop {
+  width: 100%;
+  color: #aab4c4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  padding: 7px 10px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 8px;
+  background: rgba(5,8,13,.58);
 }
 .manual-win .manual-foot {
   grid-column: 1 / -1;

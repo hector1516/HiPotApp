@@ -6,6 +6,8 @@
 // - batch : con serie capturada -> serie grande + pedir lote
 // - estop : paro de emergencia activo -> solo texto, sin escaneo
 
+import { stepNumber } from '../config/autoSteps.ts';
+
 export type HomeStage = 'model' | 'serial' | 'batch' | 'estop';
 
 export type HomeStageInput = {
@@ -19,6 +21,6 @@ export function homeStage({ step, hasRecipe, serial, estopActive }: HomeStageInp
   if (estopActive) return 'estop';
   if (!hasRecipe) return 'model';
   if (serial.trim()) return 'batch';
-  if (step <= 1) return 'model';
+  if (step <= stepNumber('model')) return 'model';
   return 'serial';
 }

@@ -6,6 +6,10 @@ test('sin receta cargada pide elegir receta', () => {
   assert.equal(homeStage({ step: 1, hasRecipe: false, serial: '', estopActive: false }), 'model');
 });
 
+test('sin receta ignora una serie vieja (cambio de receta)', () => {
+  assert.equal(homeStage({ step: 1, hasRecipe: false, serial: 'SN-VIEJA', estopActive: false }), 'model');
+});
+
 test('con receta y sin serie espera el numero de serie', () => {
   assert.equal(homeStage({ step: 2, hasRecipe: true, serial: '', estopActive: false }), 'serial');
 });

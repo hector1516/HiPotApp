@@ -192,6 +192,11 @@ export function ManualScreen({ onBack, hardwareReady }: { onBack: () => void; ha
           </div>
           <button className="btn manual-print" onClick={printLabel} disabled={!recipe}>Probar impresión</button>
           <div className="manual-count">{enabledItems.length} dispositivos</div>
+          {estopActive && (
+            <div className="manual-estop">
+              PARO DE EMERGENCIA PRESIONADO · Acciones eléctricas bloqueadas
+            </div>
+          )}
         </div>
 
         <div className={`manual-hipot${tested ? ' tested' : ''}${holding ? ' holding' : ''}`} role="button" tabIndex={0} aria-label="Mantener presionado para iniciar el Hipot" onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); runHipot(); } }}>
