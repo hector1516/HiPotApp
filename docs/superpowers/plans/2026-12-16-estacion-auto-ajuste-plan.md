@@ -322,12 +322,13 @@ Expected: PASS.
 Run: `cd tauri && npm run dev` (background), esperar a que Vite sirva en `http://localhost:1420`, y capturar con Chrome DevTools a viewport 1280×800 en los estados: (a) esperando serie, (b) serie escaneada grande, (c) E-stop.
 Expected: sin banner inferior, dock oculto por defecto, recuadro centrado y discreto, serie grande legible, sin franja blanca arriba.
 
-- [ ] **Step 4: Build de instalador**
+- [x] **Step 4: Build de instalador**
 
 Run: `cd tauri && npm run tauri build`
 Expected: instalador generado en `tauri/src-tauri/target/release/bundle/nsis/`.
+Resultado: `HiPotApp_1.5.2_x64-setup.exe` (54.965.951 bytes, SHA256 `979EF8CE6D7E668E1AAE28605C3536AD6FD6A8C634E619CEB4305AC01AD4D7C3`) y `.sig` firmado (436 bytes).
 
-- [ ] **Step 5: Commit de plan marcado**
+- [x] **Step 5: Commit de plan marcado**
 
 ```bash
 git add docs/superpowers/plans/2026-12-16-estacion-auto-ajuste-plan.md
