@@ -494,19 +494,6 @@ button, input, select, textarea { font-family: inherit; }
   .app-dock-item svg { width: 17px; height: 17px; }
   .app-dock-sep { margin: 0 2px; }
 }
-.app-footer {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 16px;
-  background: var(--rail);
-  color: var(--on-rail-muted);
-  border-top: 1px solid rgba(255, 255, 255, .08);
-  font-size: var(--t-caption);
-  position: relative;
-  z-index: 10;
-}
 
 /* Marca de agua: logo grande, muy sutil, detrás de todo el contenido. */
 .app-watermark {
@@ -522,40 +509,6 @@ button, input, select, textarea { font-family: inherit; }
   pointer-events: none;
   user-select: none;
 }
-
-/* Estado de equipos siempre visible, junto al estado IDLE del pie. */
-.footer-equipment {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  white-space: nowrap;
-}
-.footer-equipment-label {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  color: var(--on-rail-muted);
-  opacity: .72;
-}
-.footer-equipment .equip-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--on-rail-muted);
-}
-.footer-equipment .dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted-2);
-  flex-shrink: 0;
-}
-.footer-equipment .dot.ok { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .12); }
-.footer-equipment .dot.bad { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .12); }
 
 /* Panel de lectura en vivo del modo manual. */
 .live-panel { margin-bottom: 12px; }
@@ -635,7 +588,6 @@ button, input, select, textarea { font-family: inherit; }
 }
 @media (max-width: 720px) {
   .live-grid { grid-template-columns: 1fr; }
-  .footer-equipment-label { display: none; }
 }
 
 /* Página Live: todos los instrumentos en una sola pantalla. */
@@ -1923,9 +1875,6 @@ body.kb-open .split-aside {
 body.kb-open .admin-panel > aside {
   padding-bottom: calc(var(--kb-height, 0px) + 24px);
 }
-body.kb-open .app-footer {
-  display: none;
-}
 body.kb-open .admin-content,
 body.kb-open .station-page,
 body.kb-open .debug-page {
@@ -2002,7 +1951,6 @@ body.kb-open .debug-page {
 
 @media (max-height: 1100px) {
   .app-topbar { height: 52px; }
-  .app-footer { min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
   .split-main { padding: 14px; }
   .page-head { margin-bottom: 10px; }
   .card { padding: 12px; }

@@ -40,8 +40,6 @@ import { DbSetupDialog } from './components/DbSetupDialog';
 
 import { FeedbackHost } from './components/Feedback';
 
-import { EquipmentStatus } from './components/EquipmentStatus';
-
 import { BootGate } from './components/BootGate';
 
 import { useDevices } from './hooks/useDevices';
@@ -170,6 +168,8 @@ export default function App() {
 
   const [showChrome, setShowChrome] = useState(false);
 
+  const [dockVisible, setDockVisible] = useState(false);
+
   const devices = useDevices();
 
   const estop = devices.data.estop;
@@ -242,7 +242,7 @@ export default function App() {
 
   }, [health]);
 
-  // Mostrar topbar/chips al tocar cualquier punto de la pantalla (4 s).
+  // Mostrar topbar/chips (4 s) y dock flotante (3.5 s) al tocar cualquier punto.
 
   React.useEffect(() => {
 
@@ -253,6 +253,12 @@ export default function App() {
       const id = window.setTimeout(() => setShowChrome(false), 4000);
 
       timers.current.push(id);
+
+      setDockVisible(true);
+
+      const dockId = window.setTimeout(() => setDockVisible(false), 3500);
+
+      timers.current.push(dockId);
 
     };
 
@@ -1227,35 +1233,39 @@ export default function App() {
 
 
 
-      <footer className="app-footer">
+      <AppDock
 
-        <span className={`pill ${phase.startsWith('COMPLETE_GOOD') ? 'on' : phase.startsWith('COMPLETE_BAD') ? 'off' : ''}`} style={{ fontSize: 11 }}>
+        view={view}
 
-          {phase.replace(/_/g, ' ')}
+        disabled={cycleActive}
 
-        </span>
+        visible={dockVisible}
 
-        <EquipmentStatus hardwareReady={health} hasRecipe={!!recipe} />
+        onNavigate={(v) => {
 
-        <span className="rail-status" style={{ fontSize: 12, color: 'var(--on-rail-muted)' }}>
+          if (v === 'admin') { setGateTarget('config'); return; }
 
-          <span className={`dot ${health ? 'ok' : 'bad'}`} />
+          if (v === 'manual') { adminBatch ? setView('manual') : setGateTarget('manual'); return; }
 
-          {health ? 'SQL Express conectado' : dbInitializing ? 'Conectando SQL Express…' : 'SQL Express sin conexión'}
+          setView(v);
 
-        </span>
+        }}
 
-        {estop.connected === false && (
+        onManual={() => (adminBatch ? setView('manual') : setGateTarget('manual'))}
 
-          <span className="pill warn" style={{ fontSize: 11 }}>Paro de emergencia no disponible</span>
+        onHistory={() => setShowHistory(true)}
 
-        )}
+        onReprint={() => setShowReprint(true)}
 
-        <span className="spacer" />
+        onLog={() => setShowLog(true)}
 
-        <span style={{ color: 'var(--muted-2)', fontSize: 11 }}>Offline-first · Windows 11 · v1.4.1 · Ctrl+Shift+K GodMode · Ctrl+Shift+M Manual</span>
+        onConfig={() => setGateTarget('config')}
 
-      </footer>
+        onMouseEnter={() => setDockVisible(true)}
+
+        onMouseLeave={() => {}}
+
+      />
 
 
 
