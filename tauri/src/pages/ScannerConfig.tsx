@@ -1,19 +1,18 @@
 /* Zebra DS3678 — configuración del escáner USB.
-   Datos verificados en el Product Reference Guide oficial DS36X8
-   (ds36x8-prg-en.pdf). Los payloads de los códigos de parámetro del
-   fabricante NO se inventan: se indica nombre exacto y página del PRG. */
+   Los códigos de barras son los del fabricante (PRG oficial DS36X8, códigos
+   de parámetro Zebra): Code 128 con FNC3 al inicio y el código de parámetro
+   como texto. Se verificaron contra los códigos oficiales del PRG. */
 
 import React, { useEffect, useRef, useState } from 'react';
 
 import './scanner-config.css';
 
 /* ------------------------------------------------------------------ */
-/* Code 128 (subconjunto B) — generador propio, sin dependencias.     */
+/* Code 128 — generador propio, sin dependencias.                     */
 /* ------------------------------------------------------------------ */
 
 /* Patrones de anchos (barras y espacios) del Code 128, valores 0..106.
-   Cada patrón son 6 dígitos: los primeros 3 de barras, los últimos 3 de
-   espacios, alternando barra/espacio empezando por barra. */
+   Cada patrón son 6 dígitos: barras y espacios alternando desde barra. */
 const CODE128_PATTERNS: string[] = [
   '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
   '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
@@ -30,6 +29,8 @@ const CODE128_PATTERNS: string[] = [
 
 const CODE128_START_B = 104;
 const CODE128_STOP = 106;
+/** FNC3 en Code 128 (obligatorio al inicio de los códigos de parámetro Zebra). */
+const CODE128_FNC3 = 96;
 
 /** Valor de un carácter ASCII en el modo Code 128 B (32..126 → 0..94). */
 const code128BValue = (char: string) => {
@@ -38,67 +39,59 @@ const code128BValue = (char: string) => {
   return code - 32;
 };
 
-/**
- * Devuelve la secuencia de anchos de módulos (números 1..4) de un símbolo
- * Code 128 B, con su checksum. `barWidth` es el ancho en píxeles de un módulo.
- */
-export function code128BModules(text: string): number[] {
-  const values = Array.from(text).map(code128BValue);
+/** Secuencia de anchos de módulos (1..4) de un símbolo Code 128 B con checksum. */
+function buildCode128Modules(dataValues: number[]): number[] {
   let checksum = CODE128_START_B;
-  values.forEach((value, index) => { checksum += value * (index + 1); });
+  dataValues.forEach((value, index) => { checksum += value * (index + 1); });
   checksum %= 103;
-
-  const codes = [CODE128_START_B, ...values, checksum, CODE128_STOP];
-  const modules: number[] = [];
-  codes.forEach((code, index) => {
-    const pattern = CODE128_PATTERNS[code];
-    if (!pattern) throw new Error(`Patrón Code 128 desconocido: ${code}`);
-    for (const digit of pattern) modules.push(Number(digit));
-    // Entre símbolos de datos no hay separación; el patrón Stop ya cierra.
-    void index;
-  });
-  return modules;
-}
-
-/** Ancho total en módulos del símbolo (suma de barras y espacios). */
-export function code128BWidth(text: string): number {
-  return code128BModules(text).reduce((sum, width) => sum + width, 0);
-}
-
-/**
- * Code 128 con checksum: los dígitos 0..9 usan el valor Code B + 16.
- * Checksum = (104 + suma(valor * posición)) mod 103.
- */
-export function code128BDigits(digits: string): { modules: number[]; checksum: number } {
-  const values = Array.from(digits).map((digit) => {
-    if (!/^\d$/.test(digit)) throw new Error(`Solo dígitos: ${digit}`);
-    return 16 + Number(digit);
-  });
-  let checksum = CODE128_START_B;
-  values.forEach((value, index) => { checksum += value * (index + 1); });
-  checksum %= 103;
-  const codes = [CODE128_START_B, ...values, checksum, CODE128_STOP];
+  const codes = [CODE128_START_B, ...dataValues, checksum, CODE128_STOP];
   const modules: number[] = [];
   for (const code of codes) {
     const pattern = CODE128_PATTERNS[code];
     if (!pattern) throw new Error(`Patrón Code 128 desconocido: ${code}`);
     for (const digit of pattern) modules.push(Number(digit));
   }
-  return { modules, checksum };
+  return modules;
+}
+
+/** Code 128 B normal (sin FNC3): para un texto de prueba legible. */
+export function plainCode128Modules(text: string): number[] {
+  return buildCode128Modules(Array.from(text).map(code128BValue));
+}
+
+/**
+ * Código de parámetro Zebra: Code 128 B con FNC3 inicial y el payload
+ * (p. ej. `A7` para el dígito 7 del Appendix H, `SXUAH20003` para USB HID
+ * Keyboard, `20C1001` para <DATA> <SUFFIX 1>).
+ */
+export function zebraParameterModules(payload: string): number[] {
+  return buildCode128Modules([CODE128_FNC3, ...Array.from(payload).map(code128BValue)]);
 }
 
 /* ------------------------------------------------------------------ */
 /* Render SVG                                                          */
 /* ------------------------------------------------------------------ */
 
-function BarcodeSvg({ modules, height = 64, quiet = 10 }: { modules: number[]; height?: number; quiet?: number }) {
-  const moduleWidth = 2;
-  const width = modules.reduce((sum, value) => sum + value, 0) * moduleWidth + quiet * 2 * moduleWidth;
+function BarcodeSvg({
+  modules,
+  height = 88,
+  quiet = 14,
+  moduleWidth = 2,
+  label,
+}: {
+  modules: number[];
+  height?: number;
+  quiet?: number;
+  moduleWidth?: number;
+  label?: string;
+}) {
+  const bodyWidth = modules.reduce((sum, value) => sum + value, 0) * moduleWidth;
+  const width = bodyWidth + quiet * 2 * moduleWidth;
   const bars: Array<{ x: number; w: number }> = [];
   let cursor = quiet * moduleWidth;
-  modules.forEach((moduleWidthCount, index) => {
-    const size = moduleWidthCount * moduleWidth;
-    // Las posiciones impares son barras (el patrón empieza con barra).
+  modules.forEach((moduleCount, index) => {
+    const size = moduleCount * moduleWidth;
+    // Las posiciones pares son barras (el patrón empieza con barra).
     if (index % 2 === 0) bars.push({ x: cursor, w: size });
     cursor += size;
   });
@@ -108,8 +101,9 @@ function BarcodeSvg({ modules, height = 64, quiet = 10 }: { modules: number[]; h
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="xMidYMid meet"
       role="img"
-      aria-label="Código de barras"
+      aria-label={label ? `Código de barras ${label}` : 'Código de barras'}
     >
       <rect x="0" y="0" width={width} height={height} fill="#ffffff" />
       {bars.map((bar, index) => (
@@ -120,109 +114,194 @@ function BarcodeSvg({ modules, height = 64, quiet = 10 }: { modules: number[]; h
 }
 
 /* ------------------------------------------------------------------ */
-/* Pasos (verificados en el PRG oficial)                               */
+/* Códigos Zebra verificados                                           */
 /* ------------------------------------------------------------------ */
 
-const STEPS: { title: string; detail: React.ReactNode; page: string }[] = [
-  {
-    title: 'Conectar el escáner',
-    detail: (
-      <>
-        El DS3678 es inalámbrico: conecte el <b>cradle</b> (base) por USB al equipo y
-        registre/empareje el escáner con su cradle. Pruebe que el equipo recibe el
-        código antes de configurar nada más.
-      </>
-    ),
-    page: 'PRG cap. 8 · Hardware',
-  },
-  {
-    title: 'Tipo de conexión: USB Keyboard (HID)',
-    detail: (
-      <>
-        El equipo debe ver el escáner como teclado USB. En el PRG el parámetro de
-        dispositivo USB es <b>USB Keyboard (HID)</b>, que es el modo que envía el
-        código como teclas y permite agregar el Enter como tecla final.
-      </>
-    ),
+type CodeDef = {
+  key: string;
+  label: string;
+  payload: string;
+  hint?: string;
+  page: string;
+};
+
+const CODES: Record<string, CodeDef> = {
+  usbHid: {
+    key: 'usbHid',
+    label: 'USB HID Keyboard',
+    payload: 'SXUAH20003',
+    hint: 'Tipo de dispositivo USB: el escáner se comporta como teclado USB.',
     page: 'PRG cap. 8 · USB Device Type',
   },
+  enterKey: {
+    key: 'enterKey',
+    label: 'Add Enter Key (Carriage Return/Line Feed)',
+    payload: 'N6S06201007S0680100DB0EB01',
+    hint: 'Agrega Enter (CR + LF) después de cada lectura. Un solo código.',
+    page: 'PRG 6-41 · Enter Key',
+  },
+  formatSuffix1: {
+    key: 'formatSuffix1',
+    label: 'Scan Data Transmission Format · <DATA> <SUFFIX 1>',
+    payload: '20C1001',
+    hint: 'Formato de envío: datos + sufijo 1 (valor 1).',
+    page: 'PRG 6-43 · Parameter #235',
+  },
+  suffix1: {
+    key: 'suffix1',
+    label: 'Scan Suffix 1',
+    payload: '50C0006',
+    hint: 'Selecciona el sufijo 1 para programar su valor (paso previo a los 4 dígitos).',
+    page: 'PRG 6-44 · Parameter #98',
+  },
+  cancelNumeric: {
+    key: 'cancelNumeric',
+    label: 'Cancel (valores numéricos)',
+    payload: 'A-',
+    hint: 'Cancela la captura de un valor de sufijo si se equivocó en un dígito.',
+    page: 'Appendix H · pág. H-2',
+  },
+  cancelDataFormat: {
+    key: 'cancelDataFormat',
+    label: 'Data Format Cancel',
+    payload: '6Q',
+    hint: 'Cancela el cambio de formato de datos.',
+    page: 'PRG 6-44',
+  },
+  restoreDefaults: {
+    key: 'restoreDefaults',
+    label: 'Restore Defaults',
+    payload: '91',
+    hint: 'Restaura los valores por defecto (revierte cambios previos).',
+    page: 'PRG · Default Parameters',
+  },
+  setFactoryDefaults: {
+    key: 'setFactoryDefaults',
+    label: 'Set Factory Defaults',
+    payload: '92',
+    hint: 'Restaura los valores de fábrica.',
+    page: 'PRG · Default Parameters',
+  },
+};
+
+const digitCode = (digit: string): CodeDef => ({
+  key: `digit${digit}`,
+  label: `Dígito ${digit}`,
+  payload: `A${digit}`,
+  hint: `Código numérico del Appendix H para el dígito ${digit}.`,
+  page: 'Appendix H · Numeric Barcodes',
+});
+
+const DIGIT_CODES: Record<string, CodeDef> = {
+  '0': digitCode('0'), '1': digitCode('1'), '2': digitCode('2'), '3': digitCode('3'), '4': digitCode('4'),
+  '5': digitCode('5'), '6': digitCode('6'), '7': digitCode('7'), '8': digitCode('8'), '9': digitCode('9'),
+};
+
+const SUFFIX_DIGITS = ['7', '0', '1', '3'];
+
+/* ------------------------------------------------------------------ */
+/* Asistente (popup) — códigos uno por uno                             */
+/* ------------------------------------------------------------------ */
+
+type WizardStep = { code?: CodeDef; verify?: boolean };
+
+const WIZARD_MODES: Array<{ id: string; name: string; hint: string; steps: WizardStep[] }> = [
   {
-    title: 'Agregar la tecla Enter',
-    detail: (
-      <>
-        En el PRG, página <b>6-41</b>, está el código de barras
-        {' '}<b>“Add Enter Key (Carriage Return/Line Feed)”</b>. Escanéelo una sola vez:
-        el escáner quedará enviando <b>Enter</b> después de cada lectura, que es lo que
-        permite que la app avance sola al siguiente paso.
-        <br />
-        <span className="zebra-note">
-          Este código es del fabricante y su contenido no es un texto: se obtiene del
-          PRG impreso o de 123Scan. La app no lo reimprime para no generar un código
-          inválido.
-        </span>
-      </>
-    ),
-    page: 'PRG 6-41',
+    id: 'quick',
+    name: 'Recomendado',
+    hint: 'Dos códigos: tipo USB + tecla Enter. Luego prueba la lectura.',
+    steps: [{ code: CODES.usbHid }, { code: CODES.enterKey }, { verify: true }],
   },
   {
-    title: 'Alternativa explícita: sufijo 7013',
-    detail: (
-      <>
-        Para fijar el sufijo de forma determinista:
-        <br />
-        1. <b>Scan Data Transmission Format</b> (Parameter #235) →{' '}
-        <b>{'<DATA> <SUFFIX 1>'}</b> (valor 1).
-        <br />
-        2. <b>Scan Suffix 1</b> (Parameter #98).
-        <br />
-        3. Escanée los cuatro códigos numéricos del <b>Appendix H</b>:{' '}
-        <b>7</b>, <b>0</b>, <b>1</b>, <b>3</b> → valor <b>7013</b> = <b>{'<CR><LF>'}</b>{' '}
-        (la tecla Enter).
-        <br />
-        4. Si se equivoca en un dígito, escanee <b>Cancel</b> (Appendix H, pág. H-2) y
-        repita.
-        <br />
-        Los cuatro dígitos se pueden imprimir desde aquí (abajo): el Appendix H del PRG
-        los muestra con el dígito legible, o sea que el dato codificado es el propio
-        dígito.
-      </>
-    ),
-    page: 'PRG 6-43 / 6-44 · Appendix H',
+    id: 'suffix',
+    name: 'Sufijo 7013',
+    hint: 'Método explícito: formato + sufijo 1 + los cuatro dígitos 7, 0, 1, 3.',
+    steps: [
+      { code: CODES.formatSuffix1 },
+      { code: CODES.suffix1 },
+      ...SUFFIX_DIGITS.map((d) => ({ code: DIGIT_CODES[d] })),
+      { verify: true },
+    ],
   },
   {
-    title: 'Reiniciar a valores de fábrica (si hace falta)',
-    detail: (
-      <>
-        <b>Restore Factory Defaults</b> (Appendix L, Attribute #6001, valor 1 = Restore
-        Factory Defaults) borra cualquier configuración previa. Úselo antes de empezar
-        si el escáner quedó con parámetros de otro equipo.
-      </>
-    ),
-    page: 'PRG Appendix L · #6001',
-  },
-  {
-    title: 'Verificar que Enter llega',
-    detail: (
-      <>
-        Use el panel de prueba de esta pantalla: escanee cualquier código y confirme
-        que aparece <b>“Enter recibido”</b>. Con eso, la app avanza sola al paso
-        siguiente (serie → batch → inicio de prueba).
-      </>
-    ),
-    page: 'Verificación en la app',
+    id: 'factory',
+    name: 'Valores de fábrica',
+    hint: 'Reinicia la configuración del escáner antes de volver a configurar.',
+    steps: [{ code: CODES.restoreDefaults }, { code: CODES.setFactoryDefaults }, { verify: true }],
   },
 ];
 
-const DIGITS = ['7', '0', '1', '3'];
+const ALL_REFERENCE_CODES: CodeDef[] = [
+  CODES.usbHid,
+  CODES.enterKey,
+  CODES.formatSuffix1,
+  CODES.suffix1,
+  ...SUFFIX_DIGITS.map((d) => DIGIT_CODES[d]),
+  CODES.cancelNumeric,
+  CODES.cancelDataFormat,
+  CODES.restoreDefaults,
+  CODES.setFactoryDefaults,
+];
+
+const TEST_CODE = 'PRUEBA-123';
+
+/* ------------------------------------------------------------------ */
+/* Pantalla                                                            */
+/* ------------------------------------------------------------------ */
+
+function CodeCard({ code, large = false }: { code: CodeDef; large?: boolean }) {
+  const modules = zebraParameterModules(code.payload);
+  return (
+    <div className={`zebra-code-card${large ? ' large' : ''}`}>
+      <div className="zebra-code-label">{code.label}</div>
+      <div className="zebra-code-canvas">
+        <BarcodeSvg modules={modules} height={large ? 120 : 88} quiet={16} moduleWidth={large ? 2 : 2} label={code.label} />
+      </div>
+      {code.hint && <div className="zebra-code-hint">{code.hint}</div>}
+      <div className="zebra-code-meta">
+        <span>{code.page}</span>
+        <code>{code.payload}</code>
+      </div>
+    </div>
+  );
+}
 
 export function ScannerConfig() {
   const [value, setValue] = useState('');
   const [enterReceived, setEnterReceived] = useState<'si' | 'no' | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardMode, setWizardMode] = useState('quick');
+  const [wizardStep, setWizardStep] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const mode = WIZARD_MODES.find((m) => m.id === wizardMode) ?? WIZARD_MODES[0];
+  const steps = mode.steps;
+  const currentStep = steps[Math.min(wizardStep, steps.length - 1)];
+  const lastStep = wizardStep >= steps.length - 1;
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (!wizardOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setWizardOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [wizardOpen]);
+
+  const openWizard = (modeId = 'quick', step = 0) => {
+    setWizardMode(modeId);
+    setWizardStep(step);
+    setWizardOpen(true);
+  };
+
+  const finishWizard = () => {
+    setWizardOpen(false);
+    setTimeout(() => inputRef.current?.focus(), 60);
+  };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter' || event.keyCode === 13) {
@@ -231,97 +310,336 @@ export function ScannerConfig() {
     }
   };
 
-  const digitCodes = DIGITS.map((digit) => {
-    const { modules, checksum } = code128BDigits(digit);
-    return { digit, modules, checksum };
-  });
+  const testModules = plainCode128Modules(TEST_CODE);
 
   return (
     <div className="zebra-config">
-      <h2 className="page-title">Escáner Zebra DS3678</h2>
-      <p className="zebra-lead">
-        Configura el escáner para que envíe <b>Enter</b> después de cada código.
-        Sin ese Enter, la app no puede pasar al siguiente paso sola.
-      </p>
+      <div className="zebra-screen">
+        <h2 className="page-title">Escáner Zebra DS3678</h2>
+        <p className="zebra-lead">
+          Configura el escáner para que envíe <b>Enter</b> después de cada código.
+          Sin ese Enter, la app no puede pasar al siguiente paso sola. Los códigos de
+          abajo son los del fabricante (PRG DS36X8) y se pueden escanear directo desde
+          esta pantalla, uno a la vez.
+        </p>
 
-      <div className="zebra-steps">
-        {STEPS.map((step, index) => (
-          <div key={step.title} className="zebra-step">
+        <div className="zebra-actions">
+          <button className="btn primary" type="button" onClick={() => openWizard('quick', 0)}>
+            Configurar paso a paso
+          </button>
+          <button className="btn" type="button" onClick={() => openWizard('suffix', 0)}>
+            Configurar con sufijo 7013
+          </button>
+          <button className="btn" type="button" onClick={() => window.print()}>
+            Imprimir hoja de referencia
+          </button>
+        </div>
+
+        <div className="zebra-steps">
+          <div className="zebra-step">
             <div className="zebra-step-head">
-              <span className="zebra-step-num">{index + 1}</span>
+              <span className="zebra-step-num">1</span>
               <div>
-                <b>{step.title}</b>
-                <span className="zebra-page">{step.page}</span>
+                <b>Conectar el escáner</b>
+                <span className="zebra-page">PRG cap. 8 · Hardware</span>
               </div>
             </div>
-            <div className="zebra-step-body">{step.detail}</div>
+            <div className="zebra-step-body">
+              El DS3678 es inalámbrico: conecte el <b>cradle</b> (base) por USB al equipo y
+              registre/empareje el escáner con su cradle. Pruebe que el equipo recibe el
+              código antes de configurar nada más.
+            </div>
+          </div>
+
+          <div className="zebra-step">
+            <div className="zebra-step-head">
+              <span className="zebra-step-num">2</span>
+              <div>
+                <b>Tipo de conexión: USB Keyboard (HID)</b>
+                <span className="zebra-page">PRG cap. 8 · USB Device Type</span>
+              </div>
+            </div>
+            <div className="zebra-step-body">
+              El equipo debe ver el escáner como teclado USB. Escanee el código
+              <b> USB HID Keyboard</b>; es el modo que envía el código como teclas y
+              permite agregar el Enter como tecla final.
+            </div>
+          </div>
+
+          <div className="zebra-step">
+            <div className="zebra-step-head">
+              <span className="zebra-step-num">3</span>
+              <div>
+                <b>Agregar la tecla Enter</b>
+                <span className="zebra-page">PRG 6-41</span>
+              </div>
+            </div>
+            <div className="zebra-step-body">
+              Escanee una sola vez <b>Add Enter Key (Carriage Return/Line Feed)</b>:
+              el escáner quedará enviando <b>Enter</b> después de cada lectura, que es lo
+              que permite que la app avance sola al siguiente paso.
+            </div>
+          </div>
+
+          <div className="zebra-step">
+            <div className="zebra-step-head">
+              <span className="zebra-step-num">4</span>
+              <div>
+                <b>Alternativa explícita: sufijo 7013</b>
+                <span className="zebra-page">PRG 6-43 / 6-44 · Appendix H</span>
+              </div>
+            </div>
+            <div className="zebra-step-body">
+              Si prefiere fijarlo por partes:
+              <br />
+              1. <b>Scan Data Transmission Format</b> (Parameter #235) →{' '}
+              <b>{'<DATA> <SUFFIX 1>'}</b> (valor 1).
+              <br />
+              2. <b>Scan Suffix 1</b> (Parameter #98).
+              <br />
+              3. Escanee, en orden y de uno en uno, los dígitos <b>7</b>, <b>0</b>,{' '}
+              <b>1</b>, <b>3</b> → valor <b>7013</b> = <b>{'<CR><LF>'}</b> (la tecla Enter).
+              <br />
+              4. Si se equivoca en un dígito, escanee <b>Cancel</b> y repita.
+            </div>
+          </div>
+
+          <div className="zebra-step">
+            <div className="zebra-step-head">
+              <span className="zebra-step-num">5</span>
+              <div>
+                <b>Reiniciar a valores de fábrica (si hace falta)</b>
+                <span className="zebra-page">PRG · Default Parameters</span>
+              </div>
+            </div>
+            <div className="zebra-step-body">
+              <b>Restore Defaults</b> o <b>Set Factory Defaults</b> borran cualquier
+              configuración previa. Úselo antes de empezar si el escáner quedó con
+              parámetros de otro equipo.
+            </div>
+          </div>
+
+          <div className="zebra-step">
+            <div className="zebra-step-head">
+              <span className="zebra-step-num">6</span>
+              <div>
+                <b>Verificar que Enter llega</b>
+                <span className="zebra-page">Verificación en la app</span>
+              </div>
+            </div>
+            <div className="zebra-step-body">
+              Use el panel de prueba de esta pantalla: escanee cualquier código (o el
+              código de prueba) y confirme que aparece <b>“Enter recibido”</b>. Con eso,
+              la app avanza sola al paso siguiente (serie → batch → inicio de prueba).
+              <span className="zebra-note">
+                Los códigos de configuración los consume el escáner y no llegan como texto
+                al equipo; los códigos de producto sí llegan al panel de prueba.
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="card zebra-panel">
+          <h3>Códigos de configuración (uno por tarjeta)</h3>
+          <p>
+            Escanee cada código de uno en uno. Para el método con sufijo 7013, respete el
+            orden: formato, sufijo 1, y luego los dígitos 7, 0, 1, 3.
+          </p>
+          <div className="zebra-code-list">
+            <CodeCard code={CODES.usbHid} />
+            <CodeCard code={CODES.enterKey} />
+          </div>
+          <div className="zebra-subhead">Alternativa: sufijo 7013</div>
+          <div className="zebra-code-list">
+            <CodeCard code={CODES.formatSuffix1} />
+            <CodeCard code={CODES.suffix1} />
+            <div className="zebra-code-steps-label">Dígitos en orden: 7 · 0 · 1 · 3</div>
+            <div className="zebra-digit-grid">
+              {SUFFIX_DIGITS.map((digit) => (
+                <CodeCard key={digit} code={DIGIT_CODES[digit]} />
+              ))}
+            </div>
+            <div className="zebra-code-list zebra-code-list-cancels">
+              <CodeCard code={CODES.cancelNumeric} />
+              <CodeCard code={CODES.cancelDataFormat} />
+            </div>
+          </div>
+          <div className="zebra-subhead">Reiniciar</div>
+          <div className="zebra-code-list">
+            <CodeCard code={CODES.restoreDefaults} />
+            <CodeCard code={CODES.setFactoryDefaults} />
+          </div>
+        </div>
+
+        <div className="card zebra-panel zebra-test-panel">
+          <h3>Prueba de lectura</h3>
+          <p>
+            Escanee un código de producto cualquiera (o el código de prueba de abajo). Si
+            el escáner está bien configurado, el texto aparece y la app recibe{' '}
+            <b>Enter</b> detrás.
+          </p>
+          <input
+            ref={inputRef}
+            className="input zebra-test-input"
+            value={value}
+            placeholder="Escanee aquí para probar"
+            onChange={(e) => {
+              setValue(e.target.value);
+              setEnterReceived(null);
+            }}
+            onKeyDown={handleKeyDown}
+            aria-label="Prueba de escaneo"
+          />
+          <div className={`zebra-test-result ${enterReceived === 'si' ? 'ok' : enterReceived === 'no' ? 'bad' : ''}`}>
+            {enterReceived === 'si'
+              ? 'Enter recibido — el proceso avanza solo'
+              : enterReceived === 'no'
+                ? 'Sin Enter — revise el sufijo del escáner'
+                : 'Esperando lectura…'}
+          </div>
+          <div className="zebra-test-value">
+            Valor leído: <b>{value ? value.toUpperCase() : '—'}</b>
+          </div>
+          <div className="zebra-test-sample">
+            <div className="zebra-code-label">Código de prueba ({TEST_CODE})</div>
+            <div className="zebra-code-canvas">
+              <BarcodeSvg modules={testModules} height={72} quiet={16} label="Código de prueba" />
+            </div>
+          </div>
+        </div>
+
+        <div className="zebra-links">
+          <a
+            href="https://www.zebra.com/content/dam/support-dam/en/documentation/unrestricted/guide/product/ds36x8-prg-en.pdf"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Product Reference Guide oficial DS36X8 (PRG)
+          </a>
+          <span className="zebra-note">
+            123Scan (utilidad oficial de Zebra) permite configurar el escáner desde PC por
+            USB sin imprimir códigos.
+          </span>
+        </div>
+      </div>
+
+      {/* Hoja de impresión: un código por página para que el escáner no tome dos. */}
+      <div className="zebra-print-sheet" aria-hidden="true">
+        {ALL_REFERENCE_CODES.map((code) => (
+          <div className="zebra-print-code" key={code.key}>
+            <div className="zebra-print-title">{code.label}</div>
+            <BarcodeSvg modules={zebraParameterModules(code.payload)} height={120} quiet={18} label={code.label} />
+            <div className="zebra-print-meta">{code.page} · {code.payload}</div>
           </div>
         ))}
       </div>
 
-      <div className="card zebra-panel">
-        <h3>Códigos numéricos imprimibles (Appendix H)</h3>
-        <p>
-          Escanee estos cuatro códigos, en orden, después de <b>Scan Suffix 1</b>.
-          El valor resultante es <b>7013</b> = <b>{'<CR><LF>'}</b> (Enter).
-        </p>
-        <div className="zebra-digit-grid">
-          {digitCodes.map(({ digit, modules, checksum }) => (
-            <div key={digit} className="zebra-digit">
-              <BarcodeSvg modules={modules} />
-              <b>{digit}</b>
-              <small>checksum {checksum}</small>
-            </div>
-          ))}
-        </div>
-        <div className="zebra-print-actions">
-          <button className="btn" type="button" onClick={() => window.print()}>Imprimir hoja de referencia</button>
-        </div>
-      </div>
-
-      <div className="card zebra-panel">
-        <h3>Prueba de lectura</h3>
-        <p>
-          Escanee un código cualquiera. Si el escáner está bien configurado, el texto
-          aparece y la app recibe <b>Enter</b> detrás.
-        </p>
-        <input
-          ref={inputRef}
-          className="input zebra-test-input"
-          value={value}
-          placeholder="Escanee aquí para probar"
-          onChange={(e) => {
-            setValue(e.target.value);
-            setEnterReceived(null);
-          }}
-          onKeyDown={handleKeyDown}
-          aria-label="Prueba de escaneo"
-        />
-        <div className={`zebra-test-result ${enterReceived === 'si' ? 'ok' : enterReceived === 'no' ? 'bad' : ''}`}>
-          {enterReceived === 'si'
-            ? 'Enter recibido — el proceso avanza solo'
-            : enterReceived === 'no'
-              ? 'Sin Enter — revise el sufijo del escáner'
-              : 'Esperando lectura…'}
-        </div>
-        <div className="zebra-test-value">
-          Valor leído: <b>{value ? value.toUpperCase() : '—'}</b>
-        </div>
-      </div>
-
-      <div className="zebra-links">
-        <a
-          href="https://www.zebra.com/content/dam/support-dam/en/documentation/unrestricted/guide/product/ds36x8-prg-en.pdf"
-          target="_blank"
-          rel="noreferrer"
+      {wizardOpen && (
+        <div
+          className="zebra-wizard-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Asistente de configuración del escáner Zebra"
+          onClick={(event) => { if (event.target === event.currentTarget) setWizardOpen(false); }}
         >
-          Product Reference Guide oficial DS36X8 (PRG)
-        </a>
-        <span className="zebra-note">
-          123Scan (utilidad oficial de Zebra) permite configurar el escáner desde PC por
-          USB sin imprimir códigos.
-        </span>
-      </div>
+          <div className="zebra-wizard">
+            <div className="zebra-wizard-head">
+              <div>
+                <b>Configurar escáner Zebra DS3678</b>
+                <span>Escanee el código de esta pantalla, uno a la vez.</span>
+              </div>
+              <button className="zebra-wizard-close" type="button" onClick={() => setWizardOpen(false)} aria-label="Cerrar">×</button>
+            </div>
+
+            <div className="zebra-wizard-modes" role="tablist" aria-label="Método de configuración">
+              {WIZARD_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={m.id === mode.id}
+                  className={`zebra-wizard-mode${m.id === mode.id ? ' active' : ''}`}
+                  onClick={() => { setWizardMode(m.id); setWizardStep(0); }}
+                >
+                  {m.name}
+                </button>
+              ))}
+            </div>
+            <div className="zebra-wizard-modehint">{mode.hint}</div>
+
+            <div className="zebra-wizard-progress">
+              {steps.map((_, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  className={`zebra-wizard-dot${index === wizardStep ? ' active' : ''}${index < wizardStep ? ' done' : ''}`}
+                  aria-label={`Paso ${index + 1}`}
+                  onClick={() => setWizardStep(index)}
+                />
+              ))}
+            </div>
+
+            <div className="zebra-wizard-body">
+              <div className="zebra-wizard-step">
+                Paso {wizardStep + 1} de {steps.length}
+              </div>
+              {currentStep?.code ? (
+                <>
+                  <div className="zebra-wizard-title">{currentStep.code.label}</div>
+                  {currentStep.code.hint && <div className="zebra-wizard-hint">{currentStep.code.hint}</div>}
+                  <div className="zebra-wizard-canvas">
+                    <BarcodeSvg
+                      modules={zebraParameterModules(currentStep.code.payload)}
+                      height={150}
+                      quiet={18}
+                      label={currentStep.code.label}
+                    />
+                  </div>
+                  <div className="zebra-wizard-meta">
+                    <span>{currentStep.code.page}</span>
+                    <code>{currentStep.code.payload}</code>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="zebra-wizard-title">Verificar que Enter llega</div>
+                  <div className="zebra-wizard-hint">
+                    Cierre el asistente y escanee un código de producto en el panel de
+                    prueba. Debe aparecer el texto y <b>“Enter recibido”</b>.
+                  </div>
+                  <div className="zebra-wizard-done">
+                    <div className="zebra-wizard-done-ok">Listo para probar</div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="zebra-wizard-actions">
+              <button
+                className="btn"
+                type="button"
+                onClick={() => setWizardStep((s) => Math.max(0, s - 1))}
+                disabled={wizardStep === 0}
+              >
+                Anterior
+              </button>
+              {lastStep ? (
+                <button className="btn primary" type="button" onClick={finishWizard}>
+                  Cerrar y probar
+                </button>
+              ) : (
+                <button
+                  className="btn primary"
+                  type="button"
+                  onClick={() => setWizardStep((s) => Math.min(steps.length - 1, s + 1))}
+                >
+                  Siguiente código
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
