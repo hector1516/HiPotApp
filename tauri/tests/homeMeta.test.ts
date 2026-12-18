@@ -17,6 +17,6 @@ test('no inventa voltaje cuando la receta no lo define', () => {
 test('el pie describe el estado real de la pantalla', () => {
   assert.equal(footStageLabel('model'), 'sin receta');
   assert.equal(footStageLabel('serial'), 'esperando serie');
-  assert.equal(footStageLabel('batch'), 'esperando lote');
+  assert.equal(footStageLabel('batch'), 'esperando batch');
   assert.equal(footStageLabel('estop'), 'bloqueado');
 });

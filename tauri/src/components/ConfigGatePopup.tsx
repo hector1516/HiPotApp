@@ -37,8 +37,8 @@ export function ConfigGatePopup({ open, onClose, onAdmin, target = 'config' }: {
             <h3 style={{ margin: '8px 0 4px 0' }}>{target === 'manual' ? 'Modo manual · escanea tu gafete' : 'Configuración · escanea tu gafete'}</h3>
             <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>{target === 'manual' ? 'Solo admin puede entrar al modo manual. Si es operador, se denegará.' : 'Solo admin entra a configuración. Si es operador, se denegará.'}</div>
             <BarcodeInput label="" placeholder="Escanea tu BATCH / gafete aquí" onScan={tryBatch} autoFocus />
-            {busy && <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>Verificando…</div>}
-            {msg && <div className="toast-err" style={{ background: '#fef2f2', color: '#991b1b', marginTop: 8 }}>{msg}</div>}
+            {busy && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>Verificando…</div>}
+            {msg && <div className="toast-err" style={{ marginTop: 8 }}>{msg}</div>}
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
               <button type="button" className="btn" onClick={onClose}>Cancelar</button>
               <span style={{ fontSize: 11, color: '#94a3b8', alignSelf: 'center' }}>GodMode: Ctrl+Shift+K</span>

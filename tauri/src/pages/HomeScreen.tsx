@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ScanField } from '../components/ScanField';
 import { homeStage } from './homeStage';
-import { footerVoltageKv, footStageLabel } from './homeMeta';
+import { footerVoltageKv } from './homeMeta';
 import { useDevices } from '../hooks/useDevices';
 import './station-redesign.css';
 import { DeviceBackdrop } from '../components/DeviceBackdrop';
@@ -57,11 +57,7 @@ export function HomeScreen({
 
         {stage === 'model' && (
           <>
-            <div className="eyebrow">Prueba automatica · Hipot</div>
             <div className="live-state">ELIGE RECETA</div>
-            <div className="live-detail">
-              {models.length ? 'Selecciona el modelo a probar' : 'No hay recetas activas. Configura recetas en Configurar.'}
-            </div>
             {models.length > 0 && (
               <div className="station-select">
                 <select
@@ -82,9 +78,7 @@ export function HomeScreen({
 
         {stage === 'serial' && (
           <>
-            <div className="eyebrow">Prueba automatica · Hipot</div>
             <div className="live-state">ESPERANDO NÚMERO DE SERIE</div>
-            <div className="live-detail">Escanea la unidad bajo prueba</div>
             <div className="station-scan">
               <ScanField onScan={onScanSerial} placeholder="Escanea el numero de serie" autoFocus />
             </div>
@@ -96,11 +90,10 @@ export function HomeScreen({
 
         {stage === 'batch' && (
           <>
-            <div className="eyebrow">Prueba automatica · Hipot</div>
             <div className="serial-hero">{serial}</div>
             <div className="live-state small">ESCANEA BATCH</div>
             <div className="station-scan">
-              <ScanField onScan={onScanBatch} placeholder="Escanea el lote" autoFocus />
+              <ScanField onScan={onScanBatch} placeholder="Escanea el batch del operador" autoFocus />
             </div>
             <button type="button" className="station-ghost-btn" onClick={onChangeModel}>
               Cambiar receta
@@ -116,9 +109,6 @@ export function HomeScreen({
             <div><span>Receta</span><b>{recipe?.model ?? '—'}</b></div>
             <div><span>Serie</span><b>{serial || '—'}</b></div>
             <div><span>Voltaje</span><b>{voltageKv != null ? `${voltageKv.toFixed(2)} kV` : '—'}</b></div>
-          </div>
-          <div className="foot-right">
-            <span>Hipot 3865 · {footStageLabel(stage)}</span>
           </div>
         </div>
       </main>

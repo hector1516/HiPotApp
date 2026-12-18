@@ -169,15 +169,31 @@ export default function App() {
 
   const estop = devices.data.estop;
 
+  // Estados reales del snapshot del dispositivo (no del E-stop ni de SQL).
+  const plcEnabled = devices.data.plc?.enabled === true;
+  const plcConnected = devices.data.plc?.connected === true;
+  const plcReadOk = devices.data.plc?.read_ok === true;
+  const hipotConnected = devices.data.hipot?.connected === true;
+  const hipotEnabled = devices.data.hipot?.enabled !== false;
+
   const cycleActive = phase === 'HIPOT_RUNNING' || phase === 'PLC_RUNNING' || aborting;
 
   const timers = useRef<number[]>([]);
 
   // Un solo timeout vivo por auto-ocultado: cada toque reinicia el mismo.
+  // El dock se oculta junto con el banner superior.
   const chromeTimer = useRef<number | null>(null);
-  const dockTimer = useRef<number | null>(null);
 
   const estopWasActive = useRef(false);
+
+  // Las vistas con ventana propia (Manual, Configuración, Debug) ya traen su
+  // barra superior: el banner de la app no debe taparla al tocar la pantalla.
+  const viewRef = useRef(view);
+  viewRef.current = view;
+
+  React.useEffect(() => {
+    if (view === 'manual' || view === 'admin' || view === 'debug') setShowChrome(false);
+  }, [view]);
 
 
 
@@ -201,19 +217,23 @@ export default function App() {
 
   const plcStatusLabel =
 
-    estop.enabled === false
+    plcEnabled === false
 
       ? 'deshabilitado'
 
-      : estop.connected === true
+      : plcReadOk
 
         ? 'en línea'
 
-        : estop.connected === false
+        : plcConnected === true
 
-          ? 'sin conexión'
+          ? 'sin lectura'
 
-          : 'verificando';
+          : plcConnected === false
+
+            ? 'sin conexión'
+
+            : 'verificando';
 
 
 
@@ -233,23 +253,28 @@ export default function App() {
 
   }, [health]);
 
-  // Mostrar topbar/chips (4 s) y dock flotante (3.5 s) al tocar cualquier punto.
+  // Mostrar topbar/chips y dock flotante (4 s) al tocar cualquier punto.
 
   React.useEffect(() => {
 
     const onPointerDown = () => {
 
-      setShowChrome(true);
+      const fullWindow = viewRef.current === 'manual' || viewRef.current === 'admin' || viewRef.current === 'debug';
 
-      if (chromeTimer.current !== null) window.clearTimeout(chromeTimer.current);
-
-      chromeTimer.current = window.setTimeout(() => setShowChrome(false), 4000);
+      setShowChrome(!fullWindow);
 
       setDockVisible(true);
 
-      if (dockTimer.current !== null) window.clearTimeout(dockTimer.current);
+      if (chromeTimer.current !== null) window.clearTimeout(chromeTimer.current);
 
-      dockTimer.current = window.setTimeout(() => setDockVisible(false), 3500);
+      // Banner y dock se ocultan en el mismo instante.
+      chromeTimer.current = window.setTimeout(() => {
+
+        setShowChrome(false);
+
+        setDockVisible(false);
+
+      }, 4000);
 
     };
 
@@ -258,7 +283,6 @@ export default function App() {
     return () => {
       window.removeEventListener('pointerdown', onPointerDown);
       if (chromeTimer.current !== null) window.clearTimeout(chromeTimer.current);
-      if (dockTimer.current !== null) window.clearTimeout(dockTimer.current);
     };
 
   }, []);
@@ -943,7 +967,9 @@ export default function App() {
     // El dock se oculta al volver a Inicio: no queda flotando sobre la
     // pantalla de trabajo.
 
-    if (dockTimer.current !== null) { window.clearTimeout(dockTimer.current); dockTimer.current = null; }
+    if (chromeTimer.current !== null) { window.clearTimeout(chromeTimer.current); chromeTimer.current = null; }
+
+    setShowChrome(false);
 
     setDockVisible(false);
 
@@ -1069,9 +1095,9 @@ export default function App() {
 
         <div className="chips">
 
-          <span className={`chip ${health ? 'ok' : 'bad'}`}>PLC {plcStatusLabel}</span>
+          <span className={`chip ${plcEnabled ? (plcReadOk ? 'ok' : 'bad') : 'off'}`}>PLC {plcStatusLabel}</span>
 
-          <span className={`chip ${estop.connected ? 'ok' : 'off'}`}>Hipot {estop.connected ? 'listo' : 'sin conexión'}</span>
+          <span className={`chip ${hipotEnabled ? (hipotConnected ? 'ok' : 'bad') : 'off'}`}>Hipot {hipotConnected ? 'listo' : 'sin conexión'}</span>
 
           <span className={`chip ${health ? 'ok' : 'bad'}`}>SQL {health ? 'OK' : 'sin conexión'}</span>
 

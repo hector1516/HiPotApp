@@ -141,10 +141,10 @@ export function AppDock({
         ref={dockRef}
         className="app-dock"
         aria-label="Navegación principal"
-        initial={{ opacity: 0, y: 20, scale: 0.9 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 20, scale: 0.9 }}
-        transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+        initial={{ opacity: 0, y: 20, scale: 0.9, x: '-50%' }}
+        animate={{ opacity: 1, y: 0, scale: 1, x: '-50%' }}
+        exit={{ opacity: 0, y: 20, scale: 0.9, x: '-50%' }}
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
       >

@@ -22,6 +22,9 @@ export function ManualScreen({ onBack, hardwareReady }: { onBack: () => void; ha
   const [msgOk, setMsgOk] = useState(false);
   const [devResults, setDevResults] = useState<Record<string, DeviceResult>>({});
   const [activeDev, setActiveDev] = useState<string | null>(null);
+  const [activeProgress, setActiveProgress] = useState<number | null>(null);
+  const [hipotProgress, setHipotProgress] = useState<number | null>(null);
+  const [hipotRemainingSeconds, setHipotRemainingSeconds] = useState(0);
   const [err, setErr] = useState('');
 
   const devices = useDevices();
@@ -59,10 +62,18 @@ export function ManualScreen({ onBack, hardwareReady }: { onBack: () => void; ha
   const hipotCurrent = () => Number(detailRef.current?.hipot_current_max ?? hipotMa);
   const hipotTime = () => Number(detailRef.current?.hipot_time ?? 10);
 
-  const waitHipotResult = async (timeoutSeconds: number) => {
+  const waitHipotResult = async (
+    timeoutSeconds: number,
+    onProgress?: (remainingSeconds: number) => void,
+  ) => {
     const started = Date.now();
     const timeoutMs = Math.max(30, timeoutSeconds + 30) * 1000;
     while (Date.now() - started < timeoutMs) {
+      const elapsedSeconds = (Date.now() - started) / 1000;
+      const remainingSeconds = Number.isFinite(timeoutSeconds) && timeoutSeconds > 0
+        ? Math.max(0, timeoutSeconds - elapsedSeconds)
+        : 0;
+      onProgress?.(remainingSeconds);
       await new Promise(res => setTimeout(res, 500));
       const r = await invoke<any>('hipot_command', { command: 'TD?' });
       if (!r) continue;
@@ -73,7 +84,7 @@ export function ManualScreen({ onBack, hardwareReady }: { onBack: () => void; ha
 
   const runHipot = async () => {
     if (estopActive) { setMsg('Paro de emergencia activo. Libere el botón físico.'); setMsgOk(false); return; }
-    setErr(''); setMsg(''); setHolding(true);
+    setErr(''); setMsg(''); setHolding(true); setHipotProgress(100);
     try {
       const v = hipotVoltage(); const i = hipotCurrent(); const t = hipotTime();
       if (!Number.isFinite(v) || v <= 0 || v > 5000) throw new Error('Voltaje Hipot inválido.');
@@ -82,7 +93,11 @@ export function ManualScreen({ onBack, hardwareReady }: { onBack: () => void; ha
       if (prep?.error || prep?.ok === false) throw new Error(prep?.error ?? 'No se pudo preparar el Hipot');
       const started = await invoke<any>('hipot_test', { action: 'START' });
       if (!started) return;
-      const result = await waitHipotResult(t);
+      const result = await waitHipotResult(t, (remaining) => {
+        setHipotRemainingSeconds(Math.ceil(remaining));
+        // El líquido se vacía con el tiempo restante del Hipot.
+        setHipotProgress(Number.isFinite(t) && t > 0 ? Math.max(0, (remaining / t) * 100) : 0);
+      });
       if (!result) { setMsg('Hipot sin resultado final.'); setMsgOk(false); setBadge('ready'); return; }
       const pass = result.parsed?.pass === true;
       setBadge(pass ? 'pass' : 'fail');
@@ -94,6 +109,8 @@ export function ManualScreen({ onBack, hardwareReady }: { onBack: () => void; ha
       setMsg('Error en Hipot'); setMsgOk(false); setBadge('ready');
     } finally {
       setHolding(false);
+      setHipotProgress(null);
+      setHipotRemainingSeconds(0);
     }
   };
 
@@ -102,19 +119,32 @@ export function ManualScreen({ onBack, hardwareReady }: { onBack: () => void; ha
   const runDevice = async (name: string, min: number, max: number) => {
     if (activeDev || estopActive) return;
     setActiveDev(name);
+    setActiveProgress(100);
     setErr('');
     const total = 5;
     let lastValue: number | null = null;
     let within: boolean | null = null;
+    const voltageKey = voltage < 150 ? 'KM2_120' : 'KM1_220';
     try {
       const outputKey = outputKeyFor(name);
-      const voltageKey = voltage < 150 ? 'KM2_120' : 'KM1_220';
       const otherVoltageKey = voltage < 150 ? 'KM1_220' : 'KM2_120';
+      // Antes de medir cualquier dispositivo: apagar todas las salidas.
+      // Si el PLC no responde, se sigue con el flujo normal (el error queda
+      // en la consola); la seguridad la cubre el E-stop.
+      try {
+        const off = await invoke<any>('plc_manual_all_off');
+        if (off?.error) console.warn('[manual] plc_manual_all_off:', off.error);
+      } catch (e: any) {
+        console.warn('[manual] plc_manual_all_off falló:', e?.message ?? e);
+      }
       await invoke<any>('plc_manual_output', { key: otherVoltageKey, value: false });
       await invoke<any>('plc_manual_output', { key: voltageKey, value: true });
       await invoke<any>('plc_manual_output', { key: outputKey, value: true });
       const started = Date.now();
       while (Date.now() - started < total * 1000) {
+        // El relleno se vacía con el tiempo restante de la medición.
+        const elapsed = (Date.now() - started) / 1000;
+        setActiveProgress(Math.max(0, (1 - elapsed / total) * 100));
         await new Promise(res => setTimeout(res, 500));
         const io = await invoke<any>('plc_io_status');
         const value = io?.analog?.IA1 ?? io?.analog?.IA2 ?? io?.analog?.IA3;
@@ -133,6 +163,7 @@ export function ManualScreen({ onBack, hardwareReady }: { onBack: () => void; ha
     } finally {
       try { await invoke<any>('plc_manual_output', { key: outputKeyFor(name), value: false }); } catch {}
       try { await invoke<any>('plc_manual_output', { key: voltageKeyFor(name), value: false }); } catch {}
+      setActiveProgress(null);
       setActiveDev(null);
     }
   };
@@ -199,23 +230,38 @@ export function ManualScreen({ onBack, hardwareReady }: { onBack: () => void; ha
           )}
         </div>
 
-        <div className={`manual-hipot${tested ? ' tested' : ''}${holding ? ' holding' : ''}`} role="button" tabIndex={0} aria-label="Mantener presionado para iniciar el Hipot" onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); runHipot(); } }}>
-          <span className="hipot-hold-fill"></span>
+        <HoldSurface
+          className={`manual-hipot${tested ? ' tested' : ''}${holding ? ' holding' : ''}`}
+          holdMs={2000}
+          disabled={holding || estopActive || badge !== 'ready'}
+          aria-label="Mantener presionado para iniciar el Hipot"
+          fillProgress={hipotProgress}
+          active={holding}
+          onConfirm={() => { runHipot(); }}
+        >
           <div className="eyebrow">Hipot 3865 · Manual</div>
           <div className="val">{hipotKv}<span>kV</span></div>
           <div className="mA"><b>{hipotMa}</b> mA</div>
           <div className={`badge ${badge === 'pass' ? '' : badge === 'fail' ? '' : 'ready'}`} id="manualBadge">
             {badge === 'ready' ? 'LISTO' : badge === 'pass' ? 'PASS' : 'FAIL'}
           </div>
-          <div className="manual-hint">Mantén presionado todo el recuadro · 2 s</div>
+          <div className="manual-hint">
+            {holding && hipotRemainingSeconds > 0
+              ? `Midiendo… ${hipotRemainingSeconds}s restantes`
+              : 'Mantén presionado todo el recuadro · 2 s'}
+          </div>
           <div className="manual-note">{recipe?.model ?? ''} · {voltage} V · {hipotTime()} s por dispositivo</div>
-        </div>
+        </HoldSurface>
 
         <div className="device-grid" id="deviceGrid">
           {enabledItems.map(c => {
             const res = devResults[c.name];
             const measuring = activeDev === c.name;
             const within = res?.within;
+            // Tiempo restante: el relleno se vacía de 100% a 0% en 5 s.
+            const remainingSeconds = measuring && activeProgress != null
+              ? Math.ceil((activeProgress / 100) * 5)
+              : 5;
             return (
               <HoldSurface
                 key={c.name}
@@ -223,11 +269,13 @@ export function ManualScreen({ onBack, hardwareReady }: { onBack: () => void; ha
                 disabled={measuring || estopActive || badge !== 'ready'}
                 holdMs={2000}
                 aria-label={`Mantener presionado para probar ${c.name}`}
+                fillProgress={measuring ? activeProgress : null}
+                active={measuring}
                 onConfirm={() => runDevice(c.name, c.min, c.max)}
               >
                 <div className="device-head">
                   <b>{c.name}</b>
-                  <small>{measuring ? `${5}s` : `${fmt(c.min)}–${fmt(c.max)} A`}</small>
+                  <small>{measuring ? `${remainingSeconds}s` : `${fmt(c.min)}–${fmt(c.max)} A`}</small>
                 </div>
                 <div className="device-read">
                   <b>{res?.value == null ? '—' : fmt(res.value)}</b><span>A</span>

@@ -128,6 +128,37 @@ fn output_off_all(client: &mut PlcClient, map: &OutputMap) -> Result<(), String>
     plc::write_bridge_outputs(client, &values)
 }
 
+/// Direcciones que se apagan antes de medir un dispositivo: todas menos los
+/// contactores de voltaje, que deben seguir energizados para alimentar la
+/// unidad bajo prueba.
+fn device_addresses_to_off(map: &OutputMap) -> Vec<String> {
+    let mut keep: Vec<String> = Vec::new();
+    for key in ["KM1_220", "KM2_120"] {
+        if let Ok(q) = map.q(key) {
+            keep.push(q.to_string());
+        }
+    }
+    let mut addresses = map.all_addresses();
+    addresses.extend(OutputMap::defaults().all_addresses());
+    addresses.retain(|q| !keep.iter().any(|k| k == q));
+    addresses.sort();
+    addresses.dedup();
+    addresses
+}
+
+/// Apaga todas las salidas de dispositivos y rangos antes de medir.
+///
+/// El contactor de voltaje queda intacto: sin él la unidad bajo prueba se
+/// quedaría sin alimentación y la medición no sería válida.
+fn output_off_devices(client: &mut PlcClient, map: &OutputMap) -> Result<(), String> {
+    let addresses = device_addresses_to_off(map);
+    if addresses.is_empty() {
+        return Ok(());
+    }
+    let values: Vec<(&str, bool)> = addresses.iter().map(|q| (q.as_str(), false)).collect();
+    plc::write_bridge_outputs(client, &values)
+}
+
 /// Registra un fallo de seguridad sin interrumpir la secuencia. Se usa cuando
 /// ya no hay nada que recuperar (por ejemplo el apagado final).
 fn log_safety_error(step: &str, error: &str) {
@@ -486,6 +517,24 @@ fn run_electrical_inner(
             return Err(e);
         }
 
+        // Antes de medir cualquier dispositivo: apagar todas las salidas de
+        // dispositivos y rangos. Si no se puede confirmar el apagado, no se
+        // energiza nada.
+        if let Err(e) = output_off_devices(client, &opts.output_map) {
+            log_safety_error("apagado previo a la medicion", &e);
+            emit_logic(
+                app,
+                "PARO",
+                "Verificar paro",
+                "fail",
+                json!({ "message": e, "component": name }),
+            );
+            return Err(format!(
+                "No se pudieron apagar las salidas antes de medir {}: {}",
+                name, e
+            ));
+        }
+
         // Enciende primero el rango y luego la carga; el interlock apaga los
         // rangos contrarios antes de escribir.
         let on_writes = plc::interlocked_writes(
@@ -703,6 +752,28 @@ mod tests {
         assert_eq!(range_for(10.0), ("B", "RANGE_10A", 10.0));
         assert_eq!(range_for(20.0), ("C", "RANGE_20A", 20.0));
         assert_eq!(range_for(25.0), ("C", "RANGE_20A", 20.0));
+    }
+
+    #[test]
+    fn apagado_previo_deja_intacto_el_contactor_de_voltaje() {
+        let map = OutputMap::defaults();
+        let addresses = device_addresses_to_off(&map);
+
+        // El contactor de voltaje alimenta la unidad bajo prueba: no se apaga.
+        assert!(!addresses.iter().any(|q| q == "Q0.0" || q == "Q0.1"));
+
+        // Todas las demás salidas (rangos y cargas) sí se apagan.
+        assert!(addresses.iter().any(|q| q == "Q0.2"));
+        assert!(addresses.iter().any(|q| q == "Q0.3"));
+        assert!(addresses.iter().any(|q| q == "Q0.4"));
+        assert!(addresses.iter().any(|q| q == "Q0.5"));
+        assert!(addresses.iter().any(|q| q == "Q2.0"));
+
+        // Todas las direcciones a apagar son del mapa configurado.
+        let mapped = map.all_addresses();
+        for q in &addresses {
+            assert!(mapped.contains(q), "dirección fuera del mapa: {}", q);
+        }
     }
 
     #[test]

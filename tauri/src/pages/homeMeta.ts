@@ -16,7 +16,7 @@ export function footStageLabel(stage: HomeStage): string {
   switch (stage) {
     case 'model': return 'sin receta';
     case 'serial': return 'esperando serie';
-    case 'batch': return 'esperando lote';
+    case 'batch': return 'esperando batch';
     case 'estop': return 'bloqueado';
   }
 }

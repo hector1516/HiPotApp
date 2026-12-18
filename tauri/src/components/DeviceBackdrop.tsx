@@ -49,24 +49,24 @@ export function DeviceBackdrop({
 
   if (estop) {
     src = STATE_BACKDROPS.estop;
-    opacity = 0.85;
+    opacity = 0.75;
   } else if (result === 'pass') {
     src = STATE_BACKDROPS.pass;
-    opacity = 0.24;
+    opacity = 0.16;
   } else if (result === 'fail') {
     src = STATE_BACKDROPS.fail;
-    opacity = 0.24;
+    opacity = 0.16;
   } else if (device && device !== 'idle') {
     src = DEVICE_BACKDROPS[device] ?? STATE_BACKDROPS.idle;
-    opacity = 0.24;
+    opacity = 0.16;
   } else {
     src = STATE_BACKDROPS.idle;
-    opacity = 0.18;
+    opacity = 0.12;
   }
 
   if (reduced && src.endsWith('.gif')) {
     src = estop ? ESTOP_PNG : IDLE_PNG;
-    if (!estop) opacity = 0.18;
+    if (!estop) opacity = 0.12;
   }
 
   return (

@@ -1,0 +1,223 @@
+/* Zebra DS3678 — pantalla de configuración del escáner.
+   Scoped bajo .zebra-config; tema oscuro coherente con la app. */
+
+.zebra-config {
+  min-width: 0;
+  color: var(--text);
+}
+
+.zebra-config .page-title {
+  margin: 0 0 6px;
+}
+
+.zebra-lead {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 900px;
+}
+
+.zebra-lead b { color: var(--text); }
+
+/* ---------- pasos ---------- */
+.zebra-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.zebra-step {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  padding: 14px 16px;
+  transition: border-color .35s cubic-bezier(.22, 1, .36, 1), transform .35s cubic-bezier(.22, 1, .36, 1);
+}
+
+.zebra-step:hover {
+  border-color: rgba(245, 158, 11, .4);
+  transform: translateY(-1px);
+}
+
+.zebra-step-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.zebra-step-num {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: #17110a;
+  font-weight: 900;
+  font-size: 15px;
+}
+
+.zebra-step-head b {
+  font-size: 16px;
+  color: var(--text);
+  margin-right: 8px;
+}
+
+.zebra-page {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--muted-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.zebra-step-body {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.zebra-step-body b { color: var(--text); }
+.zebra-step-body code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  background: var(--surface-2);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.zebra-note {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted-2);
+  font-size: 13px;
+}
+
+/* ---------- paneles ---------- */
+.zebra-panel {
+  margin-bottom: 14px;
+}
+
+.zebra-panel h3 {
+  font-size: 17px;
+}
+
+.zebra-panel p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0 0 12px;
+}
+
+/* ---------- códigos imprimibles ---------- */
+.zebra-digit-grid {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.zebra-digit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: #fff;
+  padding: 10px 14px;
+  color: #0b121d;
+}
+
+.zebra-digit b { font-size: 20px; }
+.zebra-digit small { color: #526176; font-size: 11px; }
+
+.zebra-barcode-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.zebra-print-actions {
+  margin-top: 12px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- prueba ---------- */
+.zebra-test-input {
+  font-size: 20px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  min-height: 56px;
+}
+
+.zebra-test-result {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+  transition: color .35s cubic-bezier(.22, 1, .36, 1), border-color .35s cubic-bezier(.22, 1, .36, 1), background-color .35s cubic-bezier(.22, 1, .36, 1);
+}
+
+.zebra-test-result.ok {
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, .4);
+  background: rgba(74, 222, 128, .1);
+}
+
+.zebra-test-result.bad {
+  color: #fb7185;
+  border-color: rgba(251, 113, 133, .4);
+  background: rgba(251, 113, 133, .1);
+}
+
+.zebra-test-value {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.zebra-test-value b { color: var(--text); }
+
+/* ---------- enlaces ---------- */
+.zebra-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.zebra-links a {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* ---------- impresión: solo la hoja de referencia ---------- */
+@media print {
+  .zebra-steps,
+  .zebra-links,
+  .zebra-print-actions,
+  .zebra-panel:not(:has(.zebra-digit-grid)) {
+    display: none !important;
+  }
+
+  .zebra-panel {
+    border: none;
+    box-shadow: none;
+    background: transparent;
+  }
+
+  .zebra-digit {
+    border-color: #000;
+  }
+}

@@ -1,11 +1,11 @@
 /* Admin — ventana separada con Branched Menu (docs/ui-demo.html).
    Scoped bajo .admin para no alterar el resto de la app. */
 
-/* Tokens del demo */
+/* Tokens del demo (tema oscuro coherente con la app) */
 :root {
-  --paper: #eef2f7;
-  --paper-line: #d7e0eb;
-  --paper-text: #142033;
+  --paper: #0b121d;
+  --paper-line: rgba(255, 255, 255, .12);
+  --paper-text: #e6edf7;
   --orange: #f59e0b;
   --orange-2: #ffc24d;
 }
@@ -17,33 +17,35 @@
   color: var(--paper-text);
 }
 .win.admin .win-chrome {
-  min-height: 46px; display: flex; align-items: center; gap: 10px;
-  padding: 0 14px; border-bottom: 1px solid var(--paper-line);
-  background: #e7edf5; color: #536278; font-size: 12px; flex-shrink: 0;
+  min-height: 50px; display: flex; align-items: center; gap: 10px;
+  padding: 0 16px; border-bottom: 1px solid var(--paper-line);
+  background: #0e1727; color: #aebbd0; font-size: 13px; flex-shrink: 0;
 }
 .win.admin .win-dots { display: flex; gap: 5px; }
 .win.admin .win-dots i { width: 8px; height: 8px; border-radius: 50%; background: #334155; display: block; }
 .win.admin .win-dots i:nth-child(1) { background: #fb7185; }
 .win.admin .win-dots i:nth-child(2) { background: var(--orange); }
 .win.admin .win-dots i:nth-child(3) { background: #4ade80; }
-.win.admin .win-title { font-weight: 800; letter-spacing: .01em; color: #536278; }
+.win.admin .win-title { font-weight: 800; letter-spacing: .01em; color: #c3d1e5; }
 .win.admin .win-close {
-  margin-left: auto; width: 34px; height: 34px; border: 1px solid var(--paper-line);
-  border-radius: 8px; background: transparent; color: #536278; font-size: 19px; line-height: 1;
+  margin-left: auto; width: 36px; height: 36px; border: 1px solid var(--paper-line);
+  border-radius: 8px; background: transparent; color: #aebbd0; font-size: 19px; line-height: 1;
   display: grid; place-items: center;
+  transition: color .35s cubic-bezier(.22, 1, .36, 1), border-color .35s cubic-bezier(.22, 1, .36, 1);
 }
-.win.admin .win-close:hover { color: #000; border-color: rgba(0,0,0,.35); }
-.win.admin .win-body { flex: 1; min-height: 0; overflow: auto; }
+.win.admin .win-close:hover { color: #fff; border-color: rgba(255,255,255,.3); }
+.win.admin .win-body { flex: 1; min-height: 0; overflow: hidden; }
 
 /* ---------- admin body ---------- */
 .win.admin .admin-body {
-  display: grid; grid-template-columns: 200px 1fr; min-height: 100%;
+  display: grid; grid-template-columns: 220px 1fr;
+  height: 100%; min-height: 0; overflow: hidden;
 }
 .win.admin .admin-nav {
-  background: #0e1727; padding: 16px 10px;
+  background: #060b13; padding: 18px 10px;
 }
 .win.admin .admin-nav .nav-title {
-  color: #fff; font-weight: 900; font-size: 17px; padding: 0 8px 16px;
+  color: #fff; font-weight: 900; font-size: 18px; padding: 0 8px 16px;
 }
 .win.admin .admin-nav.branched { padding-left: 8px; }
 
@@ -54,7 +56,7 @@
 .win.admin .branch-group::before {
   content: ""; position: absolute; left: 4px; top: 0; bottom: 0;
   width: 1px; background: rgba(255,255,255,.1);
-  transition: background .2s ease;
+  transition: background .35s cubic-bezier(.22, 1, .36, 1);
 }
 .win.admin .branch-group.open::before { background: rgba(245,158,11,.32); }
 
@@ -62,18 +64,19 @@
   display: flex !important; align-items: center; justify-content: space-between;
   position: relative; border-left-color: transparent !important;
   width: 100%; text-align: left; border: 0; background: transparent;
-  color: #8a9bb2; border-radius: 7px; padding: 8px 9px; font-size: 11px;
+  color: #8a9bb2; border-radius: 7px; padding: 10px 9px; font-size: 13px;
   border-left: 2px solid transparent; cursor: pointer;
+  transition: color .35s cubic-bezier(.22, 1, .36, 1), background-color .35s cubic-bezier(.22, 1, .36, 1);
 }
 .win.admin .branch-parent::before {
   content: ""; position: absolute; left: -13px; top: 50%;
   width: 8px; height: 8px; border-radius: 50%;
-  background: #0e1727; border: 1px solid #52627a;
+  background: #060b13; border: 1px solid #52627a;
   transform: translateY(-50%);
 }
 .win.admin .branch-parent::after {
-  content: "⌄"; color: #64748b; font-size: 12px;
-  transition: transform .2s ease;
+  content: "⌄"; color: #64748b; font-size: 13px;
+  transition: transform .35s cubic-bezier(.22, 1, .36, 1);
 }
 .win.admin .branch-group.open .branch-parent::after { transform: rotate(180deg); color: var(--orange); }
 .win.admin .branch-parent.active { color: #fff; background: rgba(245,158,11,.16); border-left-color: var(--orange); }
@@ -84,77 +87,159 @@
   max-height: 0; overflow: hidden;
   margin-left: 3px; padding-left: 15px;
   border-left: 1px solid rgba(255,255,255,.12);
-  transition: max-height .28s ease;
+  transition: max-height .35s cubic-bezier(.22, 1, .36, 1);
 }
-.win.admin .branch-group.open .branch-children { max-height: 320px; }
+.win.admin .branch-group.open .branch-children { max-height: 420px; }
 
 .win.admin .branch-child {
-  position: relative; padding: 7px 8px !important;
-  font-size: 10px !important; color: #7e8fa6 !important;
+  position: relative; padding: 8px 8px !important;
+  font-size: 12px !important; color: #93a4bb !important;
   border-left: 0 !important;
   width: 100%; text-align: left; border: 0; background: transparent;
   border-radius: 7px; cursor: pointer;
+  transition: color .35s cubic-bezier(.22, 1, .36, 1), background-color .35s cubic-bezier(.22, 1, .36, 1);
 }
 .win.admin .branch-child::before {
   content: ""; position: absolute; left: -16px; top: 50%;
   width: 11px; height: 1px; background: rgba(255,255,255,.18);
-  transition: background .2s ease, width .2s ease;
+  transition: background .35s cubic-bezier(.22, 1, .36, 1), width .35s cubic-bezier(.22, 1, .36, 1);
 }
-.win.admin .branch-child:hover { color: #fff !important; background: rgba(255,255,255,.04) !important; }
-.win.admin .branch-child.active { color: #fff !important; background: rgba(245,158,11,.12) !important; }
+.win.admin .branch-child:hover { color: #fff !important; background: rgba(255, 255, 255, .06) !important; }
+.win.admin .branch-child.active { color: #fff !important; background: rgba(245,158,11,.14) !important; }
 .win.admin .branch-child.active::before { width: 15px; background: var(--orange); }
 
-/* ---------- admin content (sticky context header + tabla) ---------- */
+/* ---------- admin content ---------- */
 .win.admin .admin-content {
-  padding: 24px; background: var(--paper);
+  padding: 28px; background: var(--paper);
+  overflow: auto; min-width: 0; min-height: 0;
 }
 .win.admin .admin-content h2 {
-  margin: 0 0 5px; font-size: 24px; letter-spacing: -.03em; color: var(--paper-text);
+  margin: 0 0 6px; font-size: 26px; letter-spacing: -.03em; color: var(--paper-text);
 }
 .win.admin .admin-content p {
-  margin: 0 0 16px; color: #64748b; font-size: 11px;
+  margin: 0 0 16px; color: #8a9ab1; font-size: 14px; line-height: 1.5;
 }
 .win.admin .admin-tools {
-  display: flex; gap: 7px; margin-bottom: 12px;
+  display: flex; gap: 8px; margin-bottom: 12px;
 }
 .win.admin .admin-tools input {
-  flex: 1; min-height: 38px; border: 1px solid var(--paper-line);
-  border-radius: 8px; background: #fff; padding: 0 10px;
+  flex: 1; min-height: 42px; border: 1px solid var(--paper-line);
+  border-radius: 8px; background: #0f1726; color: var(--paper-text); padding: 0 12px;
+  font-size: 14px;
 }
 .win.admin .admin-tools button {
   border: 0; background: #0e1727; color: #fff; border-radius: 8px;
-  padding: 0 14px; font-size: 11px; font-weight: 800; cursor: pointer;
+  padding: 0 16px; font-size: 13px; font-weight: 800; cursor: pointer;
 }
 .win.admin .admin-alert {
   display: flex; gap: 8px; align-items: center;
   padding: 10px 12px; margin-bottom: 12px;
-  border: 1px solid #f2d28b; border-radius: 8px;
-  background: #fff8e6; color: #9a6a09; font-size: 11px;
+  border: 1px solid rgba(245,158,11,.4); border-radius: 8px;
+  background: rgba(245,158,11,.12); color: #ffc24d; font-size: 13px;
 }
 
 /* ---------- tabla ---------- */
 .win.admin .table {
   width: 100%; border-collapse: collapse;
-  background: #fff; border: 1px solid var(--paper-line);
-  border-radius: 10px; overflow: hidden; font-size: 11px;
+  background: #0f1726; border: 1px solid var(--paper-line);
+  border-radius: 10px; overflow: hidden; font-size: 13px;
 }
 .win.admin .table th {
-  background: #f8fafc; color: #64748b; text-align: left;
-  font-size: 8px; letter-spacing: .12em; text-transform: uppercase;
-  padding: 9px;
+  background: #131c2b; color: #9db0c8; text-align: left;
+  font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+  padding: 11px;
 }
 .win.admin .table td {
-  padding: 10px 9px; border-top: 1px solid #e7edf5;
+  padding: 12px 11px; border-top: 1px solid rgba(255,255,255,.08);
 }
-.win.admin .table b { font-size: 12px; }
+.win.admin .table b { font-size: 14px; }
 
 /* ---------- tag ---------- */
 .win.admin .tag {
-  display: inline-block; padding: 3px 7px; border-radius: 999px;
-  font-size: 8px; font-weight: 900;
+  display: inline-block; padding: 3px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 900;
 }
-.win.admin .tag.ok { background: #eaf8ef; color: #15803d; }
-.win.admin .tag.wait { background: #fff8e6; color: #a16207; }
+.win.admin .tag.ok { background: rgba(74,222,128,.14); color: #4ade80; }
+.win.admin .tag.wait { background: rgba(245,158,11,.14); color: #ffc24d; }
+
+/* ---------- componentes globales dentro de la ventana admin ---------- */
+.win.admin .card {
+  background: #0f1726;
+  border: 1px solid var(--paper-line);
+  border-radius: var(--r-md);
+  padding: 18px;
+  box-shadow: none;
+  color: var(--paper-text);
+}
+.win.admin .card:hover { border-color: rgba(255,255,255,.2); }
+.win.admin .card h2, .win.admin .card h3 { color: var(--paper-text); font-size: 18px; }
+
+.win.admin .input, .win.admin select.input, .win.admin textarea.input {
+  background: #0b1220;
+  border-color: rgba(255,255,255,.16);
+  color: var(--paper-text);
+  font-size: 14px;
+}
+.win.admin .input::placeholder { color: #64748b; }
+.win.admin .input:focus, .win.admin select.input:focus, .win.admin textarea.input:focus {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 3px rgba(245,158,11,.18);
+}
+
+.win.admin .btn {
+  background: #162033;
+  border-color: rgba(255,255,255,.16);
+  color: var(--paper-text);
+  font-size: 14px;
+  min-height: 42px;
+  transition: background-color .35s cubic-bezier(.22, 1, .36, 1), border-color .35s cubic-bezier(.22, 1, .36, 1), transform .35s cubic-bezier(.22, 1, .36, 1);
+}
+.win.admin .btn:hover { background: #1d2a42; border-color: rgba(255,255,255,.28); transform: translateY(-1px); }
+.win.admin .btn.primary { background: #162033; }
+.win.admin .btn.primary:hover { background: #1d2a42; }
+.win.admin .btn.accent { background: var(--orange); color: #17110a; border-color: var(--orange); }
+.win.admin .btn.accent:hover { background: #d97706; }
+.win.admin .btn.ok { background: #15803d; }
+.win.admin .btn.danger { background: #b91c1c; }
+.win.admin .btn.ghost { background: #162033; }
+.win.admin .btn.sm { min-height: 38px; font-size: 13px; }
+
+.win.admin table.grid { color: var(--paper-text); }
+.win.admin table.grid th {
+  background: #131c2b; color: #9db0c8; font-size: 11px;
+}
+.win.admin table.grid td { border-bottom-color: rgba(255,255,255,.08); color: var(--paper-text); }
+.win.admin table.grid tbody tr:hover { background: rgba(255,255,255,.04); }
+
+.win.admin .pill {
+  background: #162033; border-color: rgba(255,255,255,.14); color: #aebbd0;
+}
+.win.admin .pill.on { background: rgba(74,222,128,.14); color: #4ade80; border-color: rgba(74,222,128,.3); }
+.win.admin .pill.off { background: rgba(251,113,133,.14); color: #fb7185; border-color: rgba(251,113,133,.3); }
+.win.admin .pill.warn { background: rgba(245,158,11,.14); color: #ffc24d; border-color: rgba(245,158,11,.3); }
+.win.admin .pill.accent { background: rgba(245,158,11,.16); color: #ffc24d; border-color: rgba(245,158,11,.34); }
+
+.win.admin .toast-err {
+  background: rgba(251,113,133,.12);
+  border-color: rgba(251,113,133,.4);
+  color: #fb7185;
+}
+.win.admin .page-title { color: var(--paper-text); }
+.win.admin .field > label { color: #aebbd0; font-size: 13px; }
+.win.admin .field .hint { color: #8a9ab1; font-size: 12px; }
+.win.admin .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+
+/* ---------- anclas de sub-menú ---------- */
+.win.admin .admin-anchor-section {
+  scroll-margin-top: 12px;
+  transition: outline-color .35s cubic-bezier(.22, 1, .36, 1);
+  outline: 2px solid transparent;
+  outline-offset: 6px;
+  border-radius: var(--r-md);
+}
+.win.admin .admin-anchor-section.is-active {
+  outline-color: rgba(245,158,11,.55);
+}
 
 /* ---------- responsive ---------- */
 @media (max-width: 800px) {

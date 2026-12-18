@@ -6,6 +6,9 @@
   --green: #4ade80;
   --red: #fb7185;
   --muted: #8a9ab1;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --motion: .35s var(--ease-out);
 }
 
 /* ---------- ventana separada ---------- */
@@ -48,21 +51,21 @@
 }
 .manual-win .manual-field { display: flex; flex-direction: column; gap: 4px; min-width: 170px; }
 .manual-win .manual-field label {
-  color: var(--muted); font-size: 9px; letter-spacing: .12em;
+  color: var(--muted); font-size: 11px; letter-spacing: .12em;
   text-transform: uppercase; font-weight: 800;
 }
 .manual-win .manual-select {
-  min-height: 38px; border: 1px solid rgba(255,255,255,.12); border-radius: 8px;
-  background: #0c1421; color: #edf4ff; padding: 0 10px; font-size: 12px; width: 100%;
+  min-height: 42px; border: 1px solid rgba(255,255,255,.12); border-radius: 8px;
+  background: #0c1421; color: #edf4ff; padding: 0 10px; font-size: 14px; width: 100%;
 }
 .manual-win .manual-count {
-  color: var(--muted); font-size: 10px; margin-left: auto; padding-bottom: 10px;
+  color: var(--muted); font-size: 12px; margin-left: auto; padding-bottom: 10px;
 }
 /* E-stop: estado gris de la pantalla actual, sin modal ni overlay. */
 .manual-win .manual-estop {
   width: 100%;
   color: #aab4c4;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -76,10 +79,10 @@
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12);
 }
-.manual-win .manual-meta { color: var(--muted); font-size: 10px; }
+.manual-win .manual-meta { color: var(--muted); font-size: 12px; }
 .manual-win .manual-meta b { color: #c3d1e5; }
 .manual-win .manual-actions { display: flex; gap: 7px; flex-wrap: wrap; }
-.manual-win .manual-msg { color: var(--muted); font-size: 10px; width: 100%; }
+.manual-win .manual-msg { color: var(--muted); font-size: 12px; width: 100%; }
 .manual-win .manual-msg.ok { color: var(--green); }
 
 /* ---------- Hipot ---------- */
@@ -88,22 +91,21 @@
   border-radius: 14px;
   background: radial-gradient(520px 300px at 20% 0%, rgba(245,158,11,.16), transparent 70%), rgba(12,20,33,.72);
   backdrop-filter: blur(8px);
-  padding: 22px; display: flex; flex-direction: column; justify-content: center;
+  padding: 0; display: flex; flex-direction: column; justify-content: center;
   cursor: pointer; user-select: none; touch-action: none;
+  transition: border-color var(--motion), box-shadow var(--motion);
 }
-.manual-win .manual-hipot > *:not(.hipot-hold-fill) { position: relative; z-index: 1; }
-.manual-win .hipot-hold-fill {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 0;
-  background: linear-gradient(180deg, transparent, rgba(245,158,11,.26));
-  transition: height .05s linear; pointer-events: none;
+.manual-win .manual-hipot .hold-surface-content {
+  padding: 22px; justify-content: center;
 }
+.manual-win .manual-hipot > .hold-surface-content { position: relative; z-index: 1; }
 .manual-win .manual-hipot.holding { border-color: var(--orange); }
 .manual-win .manual-hipot.tested { border-color: rgba(74,222,128,.5); }
-.manual-win .manual-hipot.tested .hipot-hold-fill {
+.manual-win .manual-hipot.tested .hold-surface-fill {
   background: linear-gradient(180deg, transparent, rgba(74,222,128,.18));
 }
 .manual-win .manual-hipot .eyebrow {
-  color: var(--orange); font-size: 10px; letter-spacing: .22em;
+  color: var(--orange); font-size: 11px; letter-spacing: .22em;
   text-transform: uppercase; font-weight: 900;
 }
 .manual-win .manual-hipot .val {
@@ -121,7 +123,8 @@
   margin-top: 18px; align-self: flex-start;
   border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04);
   color: var(--muted); border-radius: 999px; padding: 6px 12px;
-  font-size: 10px; font-weight: 900; letter-spacing: .12em;
+  font-size: 11px; font-weight: 900; letter-spacing: .12em;
+  transition: color var(--motion), background-color var(--motion), border-color var(--motion);
 }
 .manual-win .badge.ready { color: var(--muted); background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.12); }
 .manual-win .manual-hipot.tested .badge.pass {
@@ -131,10 +134,10 @@
   border-color: rgba(251,113,133,.42); background: rgba(251,113,133,.12); color: var(--red);
 }
 .manual-win .manual-hint {
-  margin-top: 8px; color: var(--muted); font-size: 9px; text-align: center;
+  margin-top: 8px; color: var(--muted); font-size: 11px; text-align: center;
 }
 .manual-win .manual-note {
-  margin-top: auto; padding-top: 18px; color: var(--muted); font-size: 10px; line-height: 1.6;
+  margin-top: auto; padding-top: 18px; color: var(--muted); font-size: 11px; line-height: 1.6;
 }
 
 /* ---------- dispositivo ---------- */
@@ -145,17 +148,19 @@
   position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,.12);
   border-radius: 12px;
   background: rgba(12,20,33,.72); backdrop-filter: blur(8px);
-  padding: 12px; min-height: 172px; display: flex; flex-direction: column;
+  padding: 0; min-height: 172px; display: flex; flex-direction: column;
   cursor: pointer; user-select: none; touch-action: none;
+  transition: border-color var(--motion), box-shadow var(--motion), transform var(--motion);
 }
-.manual-win .device > *:not(.device-hold-fill) { position: relative; z-index: 1; }
+.manual-win .device .hold-surface-content { padding: 12px; }
+.manual-win .device > .hold-surface-content { position: relative; z-index: 1; }
 .manual-win .device.holding { border-color: rgba(245,158,11,.6); }
 .manual-win .device.tested { border-color: rgba(74,222,128,.45); }
 .manual-win .device-head {
-  display: flex; justify-content: space-between; gap: 6px; font-size: 11px;
+  display: flex; justify-content: space-between; gap: 6px; font-size: 12px;
 }
 .manual-win .device-head b { letter-spacing: .05em; color: #edf4ff; }
-.manual-win .device-head small { color: var(--muted); font-size: 9px; }
+.manual-win .device-head small { color: var(--muted); font-size: 11px; }
 .manual-win .device-read {
   display: flex; align-items: baseline; gap: 4px; margin: 14px 0 2px;
 }
@@ -163,31 +168,63 @@
   font-size: clamp(30px, 3.8vw, 48px); line-height: .9;
   letter-spacing: -.055em; color: #edf4ff; font-weight: 900;
 }
-.manual-win .device-read span { color: var(--muted); font-size: 13px; font-weight: 800; }
-.manual-win .device-range { color: var(--muted); font-size: 9px; }
+.manual-win .device-read span { color: var(--muted); font-size: 14px; font-weight: 800; }
+.manual-win .device-range { color: var(--muted); font-size: 11px; }
 .manual-win .device-range em {
   font-style: normal; color: var(--green); font-weight: 900;
 }
 .manual-win .device-range em.bad { color: var(--red); }
 .manual-win .device-action {
   margin-top: auto; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.08);
-  color: var(--orange); text-align: center; font-size: 9px; font-weight: 900;
+  color: var(--orange); text-align: center; font-size: 11px; font-weight: 900;
+  transition: color var(--motion);
 }
 .manual-win .device.tested .device-action { color: var(--green); }
 
+/* ---------- líquido (relleno que sube al mantener y se vacía al medir) ---------- */
+.manual-win .hold-surface-fill {
+  background:
+    linear-gradient(180deg, rgba(245,158,11,.42) 0%, rgba(245,158,11,.20) 42%, rgba(245,158,11,.06) 100%),
+    radial-gradient(120% 60% at 50% 100%, rgba(245,158,11,.28), transparent 70%);
+  border-radius: 50% 50% 0 0 / 18px 18px 0 0;
+  box-shadow: 0 -6px 22px rgba(245,158,11,.22);
+  transition: height .08s linear;
+}
+.manual-win .hold-surface-fill::after {
+  content: "";
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: -9px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(50% 100% at 50% 100%, rgba(245,158,11,.42), rgba(245,158,11,.08) 70%, transparent 75%);
+  animation: manualLiquidWave 2.4s var(--ease-in-out) infinite;
+}
+@keyframes manualLiquidWave {
+  0%, 100% { transform: translateX(-3%) scaleY(.92); opacity: .85; }
+  50% { transform: translateX(3%) scaleY(1.08); opacity: 1; }
+}
+
 /* ---------- botones / selects ---------- */
 .manual-win .btn {
-  min-height: 38px; border: 1px solid rgba(255,255,255,.12);
+  min-height: 42px; border: 1px solid rgba(255,255,255,.12);
   background: rgba(255,255,255,.06); backdrop-filter: blur(8px);
-  color: #edf4ff; border-radius: 8px; padding: 0 15px; font-size: 12px; font-weight: 800;
+  color: #edf4ff; border-radius: 8px; padding: 0 15px; font-size: 13px; font-weight: 800;
   cursor: pointer;
+  transition: background-color var(--motion), border-color var(--motion), transform var(--motion);
 }
 .manual-win .btn.manual-print { margin-left: 4px; }
 .manual-win .btn:disabled { opacity: .5; cursor: not-allowed; }
-.manual-win .btn:hover:not(:disabled) { background: rgba(255,255,255,.11); border-color: rgba(255,255,255,.24); }
+.manual-win .btn:hover:not(:disabled) { background: rgba(255,255,255,.11); border-color: rgba(255,255,255,.24); transform: translateY(-1px); }
 
 .manual-win em.ok { color: var(--green); font-weight: 900; font-style: normal; }
 .manual-win em.bad { color: var(--red); font-weight: 900; font-style: normal; }
+
+/* Sin movimiento: el líquido se congela, la app sigue funcionando. */
+@media (prefers-reduced-motion: reduce) {
+  .manual-win .hold-surface-fill::after { animation: none; }
+}
 
 /* responsive */
 @media (max-width: 800px) {

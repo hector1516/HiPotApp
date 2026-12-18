@@ -1,10 +1,22 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes } from 'react';
 
-type HoldButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & {
+type ExternalFillProps = {
+  /** Relleno controlado desde fuera. `null` mantiene el control interno por RAF. */
+  fillProgress?: number | null;
+  /** Estado activo de la medición. Sin progreso externo, conserva el relleno al 100%. */
+  active?: boolean;
+};
+
+type HoldButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & ExternalFillProps & {
   /** Acción que se ejecuta solo después de mantener presionado. */
   onConfirm: () => void;
   /** Tiempo que hay que mantener presionado, en milisegundos. */
   holdMs?: number;
+};
+
+const clampFillProgress = (value: number) => {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, value));
 };
 
 /**
@@ -14,6 +26,8 @@ type HoldButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> 
 export function HoldButton({
   onConfirm,
   holdMs = 1800,
+  fillProgress = null,
+  active = false,
   className = '',
   children,
   disabled,
@@ -44,7 +58,7 @@ export function HoldButton({
       setProgress(ratio * 100);
       if (ratio >= 1) {
         rafRef.current = null;
-        setProgress(0);
+        setProgress(100);
         onConfirm();
         return;
       }
@@ -64,13 +78,27 @@ export function HoldButton({
 
   useEffect(() => cancel, []);
 
+  const shownProgress = fillProgress != null
+    ? clampFillProgress(fillProgress)
+    : active ? 100 : progress;
+
+  // Tras confirmar, el relleno vuelve a cero salvo que el padre lo controle
+  // (medición en curso). Se espera un instante para que el padre pueda
+  // tomar el control sin parpadeo.
+  useEffect(() => {
+    if (active || fillProgress != null || progress < 100) return;
+    const resetTimer = window.setTimeout(() => setProgress(0), 120);
+    return () => window.clearTimeout(resetTimer);
+  }, [active, fillProgress, progress]);
+
   return (
     <button
       {...buttonProps}
       ref={buttonRef}
       type={buttonProps.type ?? 'button'}
       disabled={disabled}
-      className={`hold-btn ${className}`.trim()}
+      aria-busy={active || undefined}
+      className={`hold-btn ${className} ${active ? 'hold-active' : ''}`.trim()}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();
@@ -96,13 +124,13 @@ export function HoldButton({
       onBlur={end}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <span className="hold-btn-fill" style={{ width: `${progress}%` }} aria-hidden="true" />
+      <span className="hold-btn-fill" style={{ width: `${shownProgress}%` }} aria-hidden="true" />
       <span className="hold-btn-label">{children}</span>
     </button>
   );
 }
 
-type HoldSurfaceProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & {
+type HoldSurfaceProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & ExternalFillProps & {
   onConfirm: () => void;
   holdMs?: number;
   disabled?: boolean;
@@ -115,6 +143,8 @@ type HoldSurfaceProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & {
 export function HoldSurface({
   onConfirm,
   holdMs = 1800,
+  fillProgress = null,
+  active = false,
   className = '',
   children,
   disabled = false,
@@ -143,7 +173,7 @@ export function HoldSurface({
       setProgress(ratio * 100);
       if (ratio >= 1) {
         rafRef.current = null;
-        setProgress(0);
+        setProgress(100);
         onConfirm();
         return;
       }
@@ -162,6 +192,19 @@ export function HoldSurface({
 
   useEffect(() => cancel, []);
 
+  const shownProgress = fillProgress != null
+    ? clampFillProgress(fillProgress)
+    : active ? 100 : progress;
+
+  // Tras confirmar, el relleno vuelve a cero salvo que el padre lo controle
+  // (medición en curso). Se espera un instante para que el padre pueda
+  // tomar el control sin parpadeo.
+  useEffect(() => {
+    if (active || fillProgress != null || progress < 100) return;
+    const resetTimer = window.setTimeout(() => setProgress(0), 120);
+    return () => window.clearTimeout(resetTimer);
+  }, [active, fillProgress, progress]);
+
   return (
     <div
       {...divProps}
@@ -169,7 +212,8 @@ export function HoldSurface({
       role="button"
       tabIndex={disabled ? -1 : 0}
       aria-disabled={disabled}
-      className={`hold-surface ${className} ${progress > 0 ? 'holding' : ''}`.trim()}
+      aria-busy={active || undefined}
+      className={`hold-surface ${className} ${active || shownProgress > 0 ? 'holding' : ''} ${active ? 'hold-active' : ''}`.trim()}
       onPointerDown={(event) => {
         if (event.button !== 0 || disabled) return;
         event.preventDefault();
@@ -195,7 +239,7 @@ export function HoldSurface({
       onBlur={end}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <span className="hold-surface-fill" style={{ height: `${progress}%` }} aria-hidden="true" />
+      <span className="hold-surface-fill" style={{ height: `${shownProgress}%` }} aria-hidden="true" />
       <div className="hold-surface-content">{children}</div>
     </div>
   );
