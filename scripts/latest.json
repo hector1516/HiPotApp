@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUm1ZRUZack4vUDNXbVZETHVXSU4xVnJpaHNwRm0ySWI5bGUydUgwV3VPL1pqUkttQTM5WDc3N1BSWXNIK1FuZnF0MVMyWTVNazdGK2YyMVN1OHR0MkQvWWMvekVUWmdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTIzMjAyCWZpbGU6SGlQb3RBcHBfMS41LjJfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuNS4yCmdhRzNzcHBicVZRU0dTVGZ1MGxvc3FESnNYRkw1NlVIRnZ4YllMWEFxTkpLOFEzL01CVlhTQ0Irb1JNRVRsYmlWcktCVFZxNHY5OGlYM1NURHlnMUJRPT0K",
-      "url": "https://github.com/hector1516/HiPotApp/releases/download/v1.5.2/HiPotApp_1.5.2_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUm1ZRUZack4vUDQvRVNGSkdpVVkrTFU0Y0ZUOU9IV3Z3RXBONzZEQlQ4ZGlTaXpUV2NobnR2KzBySytaT091dmFGL1VGS3drdkhTdWpKblptOG53R3J0TWZIV2FmWHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjI3ODEyCWZpbGU6SGlQb3RBcHBfMS41LjNfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuNS4zCmR1MmUwME9GOU8zZ3lGa1BFNVE3RGZpcmJ3SWlUK1VCWGp4OU5QQmNuUCs3R3RGSlpoUWh3OFRGNVdFRFFkN3g1eEhXMGRQWHVLdVV1SUpEbVZUdENnPT0K",
+      "url": "https://github.com/hector1516/HiPotApp/releases/download/v1.5.3/HiPotApp_1.5.3_x64-setup.exe"
     }
   },
-  "version": "1.5.2",
-  "pub_date": "2026-12-17T16:11:19.445194Z",
-  "notes": "Pantalla principal autom\u00e1tica (espera serie, muestra la serie, pide batch y arranca la prueba), dock flotante auto-oculto, E-stop como estado de fondo + texto gris (sin modal ni texto superpuesto), metadatos Receta/Serie/Voltaje al pie real, ventana Manual a pantalla completa. Correcciones: cambiar de receta o volver a Inicio limpia serie y batch; el pie no inventa voltaje."
+  "version": "1.5.3",
+  "pub_date": "2026-12-18T21:03:43Z",
+  "notes": "Interfaz mÃ¡s limpia y legible: letras mÃ¡s grandes, banner con estados reales de PLC/HiPot/SQL, dock centrado y auto-oculto, fondo menos oscuro, animaciones suaves, fondos blancos pasados al tema oscuro (excepto etiqueta Zebra). Home: campo de escaneo de serie mÃ¡s grande, batch = cÃ³digo del operador que inicia la prueba. Manual: apagado previo de salidas y botones con relleno lÃ­quido que se vacÃ­a segÃºn el tiempo restante. ConfiguraciÃ³n: tema oscuro, submenÃºs que llevan a su secciÃ³n, ediciÃ³n de recetas funcional y nueva pantalla de configuraciÃ³n del escÃ¡ner Zebra DS3678 con cÃ³digos imprimibles. Seguridad de medida: antes de medir cada dispositivo se apagan todas las salidas de dispositivos y rangos (el contactor de voltaje sigue alimentando la unidad)."
 }
