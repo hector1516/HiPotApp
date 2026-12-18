@@ -1171,3 +1171,83 @@
   align-items: center;
   gap: 10px;
 }
+
+/* --------------------------------------------------------- test: estilo Home
+   La prueba en automático usa la misma superficie que la pantalla principal:
+   fondo del equipo + bloque central + pie. Sin panel lateral ni cabecera. */
+
+.station-test .station-home-center { gap: 0; }
+
+.station-test .station-live-state {
+  font-size: clamp(22px, 2.6vw, 34px);
+  letter-spacing: .12em;
+}
+
+.station-test .live-state.run {
+  margin-top: 0;
+  font-size: clamp(30px, 4vw, 48px);
+}
+
+.station-test .station-live-value {
+  margin-top: 4px;
+  font-size: clamp(72px, 12vw, 168px);
+  text-shadow: 0 4px 28px rgba(0, 0, 0, .55);
+}
+
+.station-test .station-live-current { margin-top: 6px; }
+
+.station-test .station-live-detail {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--st-muted);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .7);
+}
+
+.station-test-time {
+  width: min(760px, 100%);
+  margin-top: 18px;
+  padding: 0 4px;
+}
+
+.station-test-bar {
+  width: 34%;
+  transition: none;
+}
+
+.station-test-readouts {
+  width: min(760px, 100%);
+  margin-top: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.station-test .station-readout {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(8, 14, 24, .5);
+}
+.station-test .station-readout span { font-size: 12px; }
+.station-test .station-readout b { font-size: 20px; margin-top: 3px; }
+.station-test .station-readout small { font-size: 11px; margin-top: 2px; }
+
+.station-test-empty {
+  width: min(760px, 100%);
+  margin-top: 16px;
+  padding: 14px;
+  background: rgba(8, 14, 24, .42);
+}
+.station-test .station-empty b { font-size: 14px; }
+.station-test .station-empty span { font-size: 12px; margin-top: 4px; }
+
+.station-test-stop {
+  margin-top: 18px;
+  min-width: 220px;
+  min-height: 46px;
+  padding: 0 22px;
+  font-size: 14px;
+}
+
+.station-test-aborting { margin-top: 8px; }
+
+/* El aviso de E-stop en prueba también va centrado sobre el fondo del equipo. */
+.station-test .station-estop-block { text-align: center; }

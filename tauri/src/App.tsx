@@ -1218,7 +1218,7 @@ export default function App() {
 
           <TestScreen phase={phase === 'HIPOT_RUNNING' ? 'HIPOT_RUNNING' : 'PLC_RUNNING'}
 
-            recipe={recipe} values={values} limits={limits} onStop={abortTest} hardwareReady={health} aborting={aborting} />
+            recipe={recipe} values={values} limits={limits} onStop={abortTest} aborting={aborting} serial={serial} />
 
         )}
 
