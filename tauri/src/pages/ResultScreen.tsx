@@ -94,9 +94,9 @@ export function ResultScreen({
 
           <motion.div
             className={`station-result-hero ${good ? 'pass' : 'fail'}`}
-            initial={{ opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 220, damping: 18 }}
+            initial={{ opacity: 0, scale: 0.97, y: 6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="station-result-word">{good ? 'PASS' : 'FAIL'}</div>
             <div className="station-result-sub">

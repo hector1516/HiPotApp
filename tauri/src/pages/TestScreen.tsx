@@ -94,7 +94,7 @@ export function TestScreen({ phase, recipe, values, limits, onStop, aborting = f
                   <motion.div
                     className="time-bar-fill station-test-bar"
                     animate={{ x: ['-110%', '320%'] }}
-                    transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+                    transition={{ duration: 2.2, repeat: Infinity, ease: [0.45, 0, 0.55, 1] }}
                   />
                 </div>
               </div>

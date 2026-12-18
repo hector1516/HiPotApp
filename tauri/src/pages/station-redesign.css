@@ -336,7 +336,12 @@
   color: var(--st-text);
   min-height: 44px;
   font-weight: 800;
-  transition: background .16s ease, border-color .16s ease, color .16s ease, transform .08s ease;
+  transition:
+    background-color .2s var(--ease-out),
+    border-color .2s var(--ease-out),
+    color .2s var(--ease-out),
+    transform .16s var(--ease-out),
+    box-shadow .2s var(--ease-out);
 }
 .station-page .btn:hover:not(:disabled) { background: rgba(255, 255, 255, .11); border-color: rgba(255, 255, 255, .24); }
 .station-page .btn:active:not(:disabled) { transform: translateY(1px); }

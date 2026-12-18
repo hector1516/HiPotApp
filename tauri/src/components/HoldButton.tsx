@@ -91,6 +91,8 @@ export function HoldButton({
     return () => window.clearTimeout(resetTimer);
   }, [active, fillProgress, progress]);
 
+  const controlled = fillProgress != null;
+
   return (
     <button
       {...buttonProps}
@@ -98,7 +100,7 @@ export function HoldButton({
       type={buttonProps.type ?? 'button'}
       disabled={disabled}
       aria-busy={active || undefined}
-      className={`hold-btn ${className} ${active ? 'hold-active' : ''}`.trim()}
+      className={`hold-btn ${className} ${controlled ? 'fill-controlled' : ''} ${active || shownProgress > 0 ? 'holding' : ''} ${active ? 'hold-active' : ''}`.trim()}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();
@@ -124,7 +126,11 @@ export function HoldButton({
       onBlur={end}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <span className="hold-btn-fill" style={{ width: `${shownProgress}%` }} aria-hidden="true" />
+      <span
+        className="hold-btn-fill"
+        style={{ transform: `translate3d(${shownProgress - 100}%, 0, 0)` }}
+        aria-hidden="true"
+      />
       <span className="hold-btn-label">{children}</span>
     </button>
   );
@@ -205,6 +211,8 @@ export function HoldSurface({
     return () => window.clearTimeout(resetTimer);
   }, [active, fillProgress, progress]);
 
+  const controlled = fillProgress != null;
+
   return (
     <div
       {...divProps}
@@ -213,7 +221,7 @@ export function HoldSurface({
       tabIndex={disabled ? -1 : 0}
       aria-disabled={disabled}
       aria-busy={active || undefined}
-      className={`hold-surface ${className} ${active || shownProgress > 0 ? 'holding' : ''} ${active ? 'hold-active' : ''}`.trim()}
+      className={`hold-surface ${className} ${controlled ? 'fill-controlled' : ''} ${active || shownProgress > 0 ? 'holding' : ''} ${active ? 'hold-active' : ''}`.trim()}
       onPointerDown={(event) => {
         if (event.button !== 0 || disabled) return;
         event.preventDefault();
@@ -239,7 +247,11 @@ export function HoldSurface({
       onBlur={end}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <span className="hold-surface-fill" style={{ height: `${shownProgress}%` }} aria-hidden="true" />
+      <span
+        className="hold-surface-fill"
+        style={{ transform: `translate3d(0, ${100 - shownProgress}%, 0)` }}
+        aria-hidden="true"
+      />
       <div className="hold-surface-content">{children}</div>
     </div>
   );

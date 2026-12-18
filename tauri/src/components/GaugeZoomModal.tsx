@@ -103,16 +103,16 @@ export function GaugeZoomModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.28 }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           onClick={onClose}
           role="presentation"
         >
           <motion.div
             className={`gauge-zoom ${item.unknown ? 'unknown' : ok ? 'ok' : 'bad'}`}
-            initial={{ opacity: 0, scale: 0.86 }}
+            initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.92 }}
-            transition={{ type: 'spring', stiffness: 190, damping: 24 }}
+            exit={{ opacity: 0, scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 170, damping: 26, mass: 0.9 }}
             onClick={e => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -161,8 +161,8 @@ export function GaugeZoomModal({
 
               <motion.div
                 className="gauge-zoom-number"
-                initial={{ scale: 0.62, opacity: 0, filter: 'blur(14px)' }}
-                animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
+                initial={{ scale: 0.78, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
                 transition={{ type: 'spring', stiffness: 130, damping: 18, delay: 0.12 }}
               >
                 {item.unknown ? '—' : <AnimatedValue value={item.value} decimals={decimalsFor(item.value, item.unit)} />}

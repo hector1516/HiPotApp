@@ -141,10 +141,11 @@ export function ManualScreen({ onBack, hardwareReady }: { onBack: () => void; ha
       await invoke<any>('plc_manual_output', { key: voltageKey, value: true });
       await invoke<any>('plc_manual_output', { key: outputKey, value: true });
       const started = Date.now();
-      while (Date.now() - started < total * 1000) {
+      for (;;) {
         // El relleno se vacía con el tiempo restante de la medición.
         const elapsed = (Date.now() - started) / 1000;
         setActiveProgress(Math.max(0, (1 - elapsed / total) * 100));
+        if (elapsed >= total) break;
         await new Promise(res => setTimeout(res, 500));
         const io = await invoke<any>('plc_io_status');
         const value = io?.analog?.IA1 ?? io?.analog?.IA2 ?? io?.analog?.IA3;

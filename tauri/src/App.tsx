@@ -1063,7 +1063,7 @@ export default function App() {
 
   return (
 
-    <MotionConfig transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>
+    <MotionConfig reducedMotion="user" transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}>
 
     <div className={`app-shell${estop.active ? ' app-estop-locked' : ''}${showChrome ? ' show-chrome' : ''}`}>
 
@@ -1190,13 +1190,11 @@ export default function App() {
 
             key={view}
 
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 8 }}
 
-            animate={{ opacity: 1, y: 0 }}
+            animate={{ opacity: 1, y: 0, transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] } }}
 
-            exit={{ opacity: 0, y: -8 }}
-
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0, y: -4, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] } }}
 
             style={{ height: '100%', minHeight: 0 }}
 
@@ -1383,27 +1381,27 @@ export default function App() {
 
             <motion.div
 
-              initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+              initial={{ scale: 0.84, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
 
-              transition={{ type: 'spring', stiffness: 200, damping: 18 }}
+              transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
 
               style={{ position: 'relative' }}>
 
               <motion.img src="logo.png" alt="" style={{ width: 280, filter: 'drop-shadow(0 0 24px rgba(183,121,15,.9))' }}
 
-                animate={{ scale: [1, 1.04, 1], rotate: [0, 1, -1, 0] }} transition={{ duration: 0.9, repeat: Infinity }} />
+                animate={{ scale: [1, 1.035, 1] }} transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }} />
 
               <motion.div
 
                 style={{ position: 'absolute', inset: -16, border: '2px solid #b7790f', borderRadius: 20 }}
 
-                animate={{ scale: [1, 1.08], opacity: [0.7, 0] }} transition={{ duration: 0.9, repeat: Infinity }} />
+                animate={{ scale: [1, 1.08], opacity: [0.7, 0] }} transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }} />
 
               <motion.div
 
                 style={{ position: 'absolute', inset: -28, border: '1px solid rgba(183,121,15,.4)', borderRadius: 24 }}
 
-                animate={{ scale: [1, 1.12], opacity: [0.4, 0] }} transition={{ duration: 0.9, repeat: Infinity, delay: 0.3 }} />
+                animate={{ scale: [1, 1.12], opacity: [0.4, 0] }} transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }} />
 
             </motion.div>
 
@@ -1417,7 +1415,7 @@ export default function App() {
 
               <motion.div style={{ width: 180, height: 3, background: '#1e2a3a', borderRadius: 999, margin: '14px auto 0 auto', overflow: 'hidden' }}>
 
-                <motion.div initial={{ x: '-100%' }} animate={{ x: '0%' }} transition={{ duration: 2.1, ease: 'easeInOut' }}
+                <motion.div initial={{ x: '-100%' }} animate={{ x: '0%' }} transition={{ duration: 2.1, ease: [0.45, 0, 0.55, 1] }}
 
                   style={{ width: '100%', height: '100%', background: 'linear-gradient(90deg,#b7790f,#fbbf24)' }} />
 
@@ -1425,7 +1423,7 @@ export default function App() {
 
             </motion.div>
 
-            <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ duration: 1, repeat: Infinity }}
+            <motion.div animate={{ opacity: [0.35, 1, 0.35] }} transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
 
               style={{ position: 'absolute', bottom: 22, fontSize: 11, color: '#64748b', letterSpacing: 2 }}>HIPOT TESTER · HP-500R · HIGH VOLTAGE</motion.div>
 

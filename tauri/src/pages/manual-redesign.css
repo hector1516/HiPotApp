@@ -8,7 +8,7 @@
   --muted: #8a9ab1;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --ease-in-out: cubic-bezier(.65, 0, .35, 1);
-  --motion: .35s var(--ease-out);
+  --motion: .32s var(--ease-out);
 }
 
 /* ---------- ventana separada ---------- */
@@ -93,13 +93,16 @@
   backdrop-filter: blur(8px);
   padding: 0; display: flex; flex-direction: column; justify-content: center;
   cursor: pointer; user-select: none; touch-action: none;
-  transition: border-color var(--motion), box-shadow var(--motion);
+  transition: border-color var(--motion), box-shadow var(--motion), background-color var(--motion);
 }
 .manual-win .manual-hipot .hold-surface-content {
   padding: 22px; justify-content: center;
 }
 .manual-win .manual-hipot > .hold-surface-content { position: relative; z-index: 1; }
-.manual-win .manual-hipot.holding { border-color: var(--orange); }
+.manual-win .manual-hipot.holding {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 1px rgba(245,158,11,.22), 0 18px 44px rgba(245,158,11,.14);
+}
 .manual-win .manual-hipot.tested { border-color: rgba(74,222,128,.5); }
 .manual-win .manual-hipot.tested .hold-surface-fill {
   background: linear-gradient(180deg, transparent, rgba(74,222,128,.18));
@@ -150,11 +153,14 @@
   background: rgba(12,20,33,.72); backdrop-filter: blur(8px);
   padding: 0; min-height: 172px; display: flex; flex-direction: column;
   cursor: pointer; user-select: none; touch-action: none;
-  transition: border-color var(--motion), box-shadow var(--motion), transform var(--motion);
+  transition: border-color var(--motion), box-shadow var(--motion), transform var(--motion), background-color var(--motion);
 }
 .manual-win .device .hold-surface-content { padding: 12px; }
 .manual-win .device > .hold-surface-content { position: relative; z-index: 1; }
-.manual-win .device.holding { border-color: rgba(245,158,11,.6); }
+.manual-win .device.holding {
+  border-color: rgba(245,158,11,.6);
+  box-shadow: 0 0 0 1px rgba(245,158,11,.18), 0 14px 34px rgba(245,158,11,.12);
+}
 .manual-win .device.tested { border-color: rgba(74,222,128,.45); }
 .manual-win .device-head {
   display: flex; justify-content: space-between; gap: 6px; font-size: 12px;
@@ -188,22 +194,33 @@
     radial-gradient(120% 60% at 50% 100%, rgba(245,158,11,.28), transparent 70%);
   border-radius: 50% 50% 0 0 / 18px 18px 0 0;
   box-shadow: 0 -6px 22px rgba(245,158,11,.22);
-  transition: height .08s linear;
 }
+/* Dos ondas desfasadas dan sensación de líquido sin costo de layout: solo
+   transform/opacity sobre la capa ya compuesta. */
+.manual-win .hold-surface-fill::before,
 .manual-win .hold-surface-fill::after {
   content: "";
   position: absolute;
-  left: -10%;
-  right: -10%;
-  top: -9px;
+  left: -12%;
+  right: -12%;
   height: 18px;
   border-radius: 50%;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+}
+.manual-win .hold-surface-fill::before {
+  top: -8px;
+  background: radial-gradient(50% 100% at 50% 100%, rgba(245,158,11,.26), rgba(245,158,11,.05) 70%, transparent 75%);
+  animation: manualLiquidWave 4.6s cubic-bezier(.37, 0, .63, 1) infinite reverse;
+}
+.manual-win .hold-surface-fill::after {
+  top: -9px;
   background: radial-gradient(50% 100% at 50% 100%, rgba(245,158,11,.42), rgba(245,158,11,.08) 70%, transparent 75%);
-  animation: manualLiquidWave 2.4s var(--ease-in-out) infinite;
+  animation: manualLiquidWave 3.4s cubic-bezier(.37, 0, .63, 1) infinite;
 }
 @keyframes manualLiquidWave {
-  0%, 100% { transform: translateX(-3%) scaleY(.92); opacity: .85; }
-  50% { transform: translateX(3%) scaleY(1.08); opacity: 1; }
+  0%, 100% { transform: translate3d(-3%, 0, 0) scaleY(.92); opacity: .8; }
+  50% { transform: translate3d(3%, 0, 0) scaleY(1.08); opacity: 1; }
 }
 
 /* ---------- botones / selects ---------- */
@@ -223,6 +240,7 @@
 
 /* Sin movimiento: el líquido se congela, la app sigue funcionando. */
 @media (prefers-reduced-motion: reduce) {
+  .manual-win .hold-surface-fill::before,
   .manual-win .hold-surface-fill::after { animation: none; }
 }
 

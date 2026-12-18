@@ -18,7 +18,7 @@ export function Backdrop({ phase }: { phase: string }) {
   return (
     <motion.div
       animate={{ backgroundColor: PHASE_BG[phase] ?? PHASE_BG.IDLE }}
-      transition={{ duration: 0.6 }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none' }}
     >
       <img src="logo.png" alt="" className="app-watermark" aria-hidden="true" />
